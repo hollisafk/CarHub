@@ -1,6 +1,7 @@
 package io.github.gcbond.openhc.hub
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -15,7 +16,9 @@ import android.widget.TextView
 import io.github.gcbond.openhc.BuildConfig
 import io.github.gcbond.openhc.common.Brand
 import io.github.gcbond.openhc.common.BluetoothPrefs
+import io.github.gcbond.openhc.common.LineIconView
 import io.github.gcbond.openhc.common.ThemePrefs
+import io.github.gcbond.openhc.ui.Glyphs
 import com.shilapi.diplay.lite.MainActivity as CarPlayMainActivity
 
 /**
@@ -32,6 +35,9 @@ class HubActivity : Activity() {
     /** 上一次画出来的深浅：从 HiCar / CarPlay 里切完主题回来时，靠它判断要不要整页重画。 */
     private var renderedDark = true
 
+    /** 当前停在入口页还是右上角的设置页。 */
+    private var showingSettings = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemePrefs.load(this)
@@ -44,6 +50,18 @@ class HubActivity : Activity() {
         if (renderedDark != ThemePrefs.dark) render()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // 设置页按返回键先回入口页，别直接退出应用。
+        if (showingSettings) {
+            showingSettings = false
+            render()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
     private fun render() {
         renderedDark = ThemePrefs.dark
         val root = LinearLayout(this).apply {
@@ -52,38 +70,58 @@ class HubActivity : Activity() {
             setPadding(dp(24), dp(28), dp(24), dp(24))
         }
 
-        // 标题行：左图标块 + 标题/副标题，右边版本号 + 深浅色切换。
+        // 标题行：入口页是 HC 图标，设置页是「‹ 首页」；右边是设置图标 + 深浅色切换。
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        head.addView(TextView(this).apply {
-            text = "HC"
-            setTextColor(Brand.OnAccent)
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = rounded(Brand.AccentStrong, dp(12).toFloat())
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        })
+        if (showingSettings) {
+            head.addView(backToHomeChip())
+        } else {
+            head.addView(TextView(this).apply {
+                text = "HC"
+                setTextColor(Brand.OnAccent)
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                background = rounded(Brand.AccentStrong, dp(12).toFloat())
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            })
+        }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
         }
         titles.addView(TextView(this).apply {
-            text = "车机互联"
+            text = if (showingSettings) "设置" else "车机互联"
             setTextColor(Brand.Text)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
         })
         titles.addView(TextView(this).apply {
-            text = "HiCar + CarPlay · 任选一个开始 · v" + BuildConfig.VERSION_NAME.substringBefore("-")
+            text = if (showingSettings) {
+                "两个接收端共用的选项"
+            } else {
+                "HiCar + CarPlay · 任选一个开始"
+            }
             setTextColor(Brand.Sub)
             textSize = 12f
             setPadding(0, dp(3), 0, 0)
         })
         head.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(themePill(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(themePill(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { rightMargin = dp(10) })
+        if (!showingSettings) {
+            actions.addView(settingsButton(), LinearLayout.LayoutParams(
+                dp(40), dp(40),
+            ).apply { leftMargin = dp(10) })
+        }
+        head.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(View(this).apply { setBackgroundColor(Brand.Line) },
@@ -92,36 +130,48 @@ class HubActivity : Activity() {
                 bottomMargin = dp(18)
             })
 
-        root.addView(entry(
-            badge = "H",
-            badgeColor = Brand.AccentStrong,
-            title = "手机互联 · HiCar",
-            desc = "华为 / 荣耀手机 · USB 数据线或无线连接",
-            tag = "HiCar",
-        ) {
-            startActivity(Intent(this, io.github.gcbond.openhc.MainActivity::class.java))
-        })
+        if (showingSettings) {
+            root.addView(publicSettingsCard(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(14) })
 
-        root.addView(entry(
-            badge = "C",
-            badgeColor = Brand.Positive,
-            title = "CarPlay",
-            desc = "iPhone · USB 数据线或无线连接",
-            tag = "CarPlay",
-        ) {
-            startActivity(Intent(this, CarPlayMainActivity::class.java))
-        })
+            root.addView(versionInfoCard(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ))
+        } else {
+            // 入口卡片宽度自适应：一行放得下多张就并排，窄屏自动换行。
+            val entries = CardFlowLayout(this).apply {
+                addView(entry(
+                    badge = "H",
+                    badgeColor = Brand.AccentStrong,
+                    title = "HiCar",
+                    desc = "华为 / 荣耀手机 · USB 数据线或无线连接",
+                    tag = "HiCar",
+                ) {
+                    startActivity(Intent(this@HubActivity, io.github.gcbond.openhc.MainActivity::class.java))
+                })
 
-        root.addView(publicSettingsCard(), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(14) })
+                addView(entry(
+                    badge = "C",
+                    badgeColor = Brand.Positive,
+                    title = "CarPlay",
+                    desc = "iPhone · USB 数据线或无线连接",
+                    tag = "CarPlay",
+                ) {
+                    startActivity(Intent(this@HubActivity, CarPlayMainActivity::class.java))
+                })
+            }
+            root.addView(entries, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ))
 
-        root.addView(TextView(this).apply {
-            text = "两个接收端只开一个：同时开会抢 USB 口和热点。进去以后顶栏「‹ 首页」随时回来。"
-            setTextColor(Brand.Sub)
-            textSize = 12f
-            setPadding(0, dp(4), 0, 0)
-        })
+            root.addView(TextView(this).apply {
+                text = "两个接收端只开一个：同时开会抢 USB 口和热点。进去以后顶栏「‹ 首页」随时回来。"
+                setTextColor(Brand.Sub)
+                textSize = 12f
+                setPadding(0, dp(12), 0, 0)
+            })
+        }
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Brand.Bg)
@@ -176,6 +226,34 @@ class HubActivity : Activity() {
         card.addView(line)
         card.addView(TextView(this).apply {
             text = "车机的系统蓝牙被厂商锁死、应用层开不了 RFCOMM 时，插一颗 USB 蓝牙接收器再选「外置蓝牙」。"
+            setTextColor(Brand.Sub)
+            textSize = 11f
+            setPadding(0, dp(8), 0, 0)
+        })
+        return card
+    }
+
+    /** 版本信息：展示合并包的应用版本号与构建号，方便车主核对安装的是哪个版本。 */
+    private fun versionInfoCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Brand.Card, dp(16).toFloat(), Brand.Border)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        card.addView(TextView(this).apply {
+            text = "版本信息"
+            setTextColor(Brand.Sub)
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(this).apply {
+            text = "CarHub 合并版 · " + BuildConfig.VERSION_NAME + "（构建号 " + BuildConfig.VERSION_CODE + "）"
+            setTextColor(Brand.Text)
+            textSize = 13f
+            setPadding(0, dp(8), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = "由 OpenHC（HiCar）与 DiPlay Lite（CarPlay）合并衍生，仅供学习与研究使用。"
             setTextColor(Brand.Sub)
             textSize = 11f
             setPadding(0, dp(8), 0, 0)
@@ -254,6 +332,108 @@ class HubActivity : Activity() {
         return pill
     }
 
+    /** 右上角设置入口：齿轮图标，点进去是公共设置页。 */
+    private fun settingsButton(): View {
+        val btn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(Brand.Card, dp(20).toFloat(), Brand.Border)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "设置"
+            setOnClickListener {
+                showingSettings = true
+                render()
+            }
+        }
+        btn.addView(LineIconView(this, Glyphs.Gear, Brand.Text, dp(20)))
+        return btn
+    }
+
+    /** 设置页左上角「‹ 首页」：只切回入口页，不销毁 Activity。 */
+    private fun backToHomeChip(): TextView = TextView(this).apply {
+        text = "‹ 首页"
+        setTextColor(Brand.Accent)
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        background = rounded(Brand.Card, dp(18).toFloat(), Brand.Border)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "返回首页"
+        setOnClickListener {
+            showingSettings = false
+            render()
+        }
+    }
+
+    /**
+     * 入口卡片容器：按可用宽度决定一行放几张，宽度够就并排、不够就换行。
+     * 用纯 ViewGroup 自己排，不引 Flexbox/Compose，minSdk 16 的老车机也能跑。
+     */
+    private inner class CardFlowLayout(context: Context) : ViewGroup(context) {
+        private val gap = dp(12)
+        /** 单张卡片低于这个宽度就不好读了，据此决定每行能放几张。 */
+        private val minCardWidth = dp(340)
+
+        override fun generateDefaultLayoutParams(): LayoutParams =
+            LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        private fun columnsFor(width: Int): Int =
+            maxOf(1, (width + gap) / (minCardWidth + gap))
+
+        private fun rowCardWidth(width: Int, count: Int): Int =
+            (width - gap * (count - 1)) / count
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val columns = columnsFor(width)
+            var index = 0
+            var totalHeight = 0
+            while (index < childCount) {
+                val count = minOf(columns, childCount - index)
+                val cardWidth = rowCardWidth(width, count)
+                var rowHeight = 0
+                for (j in index until index + count) {
+                    val child = getChildAt(j)
+                    measureChild(
+                        child,
+                        MeasureSpec.makeMeasureSpec(cardWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                    )
+                    rowHeight = maxOf(rowHeight, child.measuredHeight)
+                }
+                totalHeight += rowHeight + if (index + count < childCount) gap else 0
+                index += count
+            }
+            setMeasuredDimension(width, totalHeight)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // 子 View 坐标相对本容器左上角，不是父容器的 l/t。
+            val width = r - l
+            val columns = columnsFor(width)
+            var index = 0
+            var y = 0
+            while (index < childCount) {
+                val count = minOf(columns, childCount - index)
+                val cardWidth = rowCardWidth(width, count)
+                var rowHeight = 0
+                var x = 0
+                for (j in index until index + count) {
+                    val child = getChildAt(j)
+                    rowHeight = maxOf(rowHeight, child.measuredHeight)
+                    child.layout(x, y, x + cardWidth, y + child.measuredHeight)
+                    x += cardWidth + gap
+                }
+                y += rowHeight + gap
+                index += count
+            }
+        }
+    }
+
     private fun entry(
         badge: String,
         badgeColor: Int,
@@ -308,11 +488,10 @@ class HubActivity : Activity() {
             gravity = Gravity.CENTER
             background = rounded(Brand.Input, dp(10).toFloat(), Brand.Border)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-        })
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { leftMargin = dp(10) })
 
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.bottomMargin = dp(12)
-        row.layoutParams = lp
         return row
     }
 
