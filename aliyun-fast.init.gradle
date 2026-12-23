@@ -1,0 +1,20 @@
+// 仅本机构建用：把所有依赖仓库整体替换为阿里云镜像（不追加，直接清空后重排）。
+//
+// 原来那份 aliyun-mirror.init.gradle 只是 append，settings.gradle.kts 里的
+// google()/mavenCentral() 排在前面，Gradle 还是先去 repo.maven.apache.org 拿，
+// 本机到那边的速度只有几十 KB/s，一个 kotlin-gradle-plugin 30MB 的 jar 能卡十几分钟。
+// 这里改成 clear() 之后再挂镜像，保证唯一下载源是镜像。
+//
+// 用法：./gradlew -I aliyun-fast.init.gradle <任务>
+
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories.clear()
+    settings.pluginManagement.repositories.maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+    settings.pluginManagement.repositories.maven { url 'https://maven.aliyun.com/repository/google' }
+    settings.pluginManagement.repositories.maven { url 'https://maven.aliyun.com/repository/public' }
+    settings.pluginManagement.repositories.gradlePluginPortal()
+
+    settings.dependencyResolutionManagement.repositories.clear()
+    settings.dependencyResolutionManagement.repositories.maven { url 'https://maven.aliyun.com/repository/google' }
+    settings.dependencyResolutionManagement.repositories.maven { url 'https://maven.aliyun.com/repository/public' }
+}
