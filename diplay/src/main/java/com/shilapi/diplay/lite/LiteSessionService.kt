@@ -357,7 +357,7 @@ class LiteSessionService : Service() {
         val full = if (config.resolutionMode == "manual") manualMetrics(config) else screenMetrics()
 
         val fps = AirPlayDisplaySettings.sanitizeFps(config.videoFps)
-        val size = scaleDisplay(full, config.videoScalePercent)
+        val size = capStreamSize(scaleDisplay(full, config.videoScalePercent), full)
 
         val declared = if (size.second * 8 < size.first * 3) {
             val snapped = size.first * 3 / 8
@@ -1046,14 +1046,26 @@ class LiteSessionService : Service() {
         return if (config.orientationMode == "portrait") shortSide to longSide else longSide to shortSide
     }
 
-    private fun scaleDisplay(full: Pair<Int, Int>, percent: Int): Pair<Int, Int> {
-        val value = percent.coerceIn(LiteConfig.MIN_SCALE_PERCENT, LiteConfig.MAX_SCALE_PERCENT)
+    private fun scaleDisplay(full: Pair<Int, Int>, percent: Int): Pair<Int, Int> {        val value = percent.coerceIn(LiteConfig.MIN_SCALE_PERCENT, LiteConfig.MAX_SCALE_PERCENT)
         if (value >= LiteConfig.MAX_SCALE_PERCENT) {
 
             return scaleEven(full.first, 100) to scaleEven(full.second, 100)
         }
 
         return scaleEven(full.first, value) to align16(scaleEven(full.second, value))
+    }
+
+    // iPhone 的 CarPlay 编码上限大约在 1920 宽（实测声明 2880x1808 时它只回 1920x1088，
+    // 而且那个尺寸会被它按 16:9 归整，车机 16:10 就上下各留一条边）。
+    // 这里按面板的真实纵横比整体缩小到 1920 宽以内再声明，iPhone 就会按这个比例出流，
+    // 画面等比铺满全屏，不裁切也不拉伸。
+    private fun capStreamSize(size: Pair<Int, Int>, panel: Pair<Int, Int>): Pair<Int, Int> {
+        if (size.first <= MAX_STREAM_WIDTH) return size
+        if (panel.first <= 0 || panel.second <= 0) return size
+        // 高度按面板真实纵横比重算，避免先 align16 把 1800 撑成 1808、比例被拉偏又被 iPhone 归整回 16:9。
+        val ratio = panel.second.toDouble() / panel.first
+        val height = align16(Math.max(2, Math.round(MAX_STREAM_WIDTH * ratio).toInt()))
+        return MAX_STREAM_WIDTH to height
     }
 
     private fun align16(pixels: Int): Int = ((pixels + 15) / 16) * 16
@@ -1084,15 +1096,15 @@ class LiteSessionService : Service() {
             // 渠道创建走公共模块，和 OpenHC 的两个前台服务共用一份实现。
             NotificationChannels.ensureLow(this, CHANNEL_ID, "CarPlay 会话")
             return Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("DiPlay Lite")
+                .setSmallIcon(R.drawable.ic_brand_notification)
+                .setContentTitle("车机互联")
                 .setContentText("CarPlay 会话保持中")
                 .setOngoing(true)
                 .build()
         }
         return Notification.Builder(this)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("DiPlay Lite")
+            .setSmallIcon(R.drawable.ic_brand_notification)
+            .setContentTitle("车机互联")
             .setContentText("无线 CarPlay 会话保持中")
             .setOngoing(true)
             .getNotification()
@@ -1135,5 +1147,6 @@ class LiteSessionService : Service() {
         const val EXTRA_FORCE_SLOW_SU = "forceSlowSu"
         private val MFI_FILES = listOf("identity.pk8", "certificate.p7b")
         private val DEFAULT_SCREEN = 800 to 480
+        private const val MAX_STREAM_WIDTH = 1920
     }
 }

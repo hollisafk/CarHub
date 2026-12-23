@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    合并版统一的通知栏小图标：单色剪影（系统只取 alpha，颜色由状态栏决定）。
+
+    图形和应用图标同一个意思：外面一圈「环形」，里面一块「车机屏幕」。
+    原来 CarPlay 会话通知挂的是 android.R.drawable.ic_media_play（系统播放三角），
+    和桌面上的车机互联图标完全对不上，这里换成同一套剪影。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 环：外圆减内圆（evenOdd）。 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M1.5,12A10.5,10.5 0 1,1 22.5,12A10.5,10.5 0 1,1 1.5,12ZM5.5,12A6.5,6.5 0 1,0 18.5,12A6.5,6.5 0 1,0 5.5,12Z" />
+    <!-- 车机屏幕：描边，别把环中间堵死。 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:pathData="M7.4,8.4h9.2a1.7,1.7 0 0 1 1.7,1.7v3.8a1.7,1.7 0 0 1 -1.7,1.7h-9.2a1.7,1.7 0 0 1 -1.7,-1.7v-3.8a1.7,1.7 0 0 1 1.7,-1.7z" />
+    <!-- 底座。 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,16.4h5v1.6h-5z" />
+</vector>

@@ -32,6 +32,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -83,6 +85,7 @@ class MainActivity : Activity() {
     private var rootView: FrameLayout? = null
 
     private var videoStretchMode = false
+
     private lateinit var panel: View
     private lateinit var ballRoot: View
 
@@ -579,12 +582,32 @@ class MainActivity : Activity() {
 
     private fun hideSystemBars() {
 
-        window.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LOW_PROFILE or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // API 30+（Android 11 起，含 14/15/16）：systemUiVisibility 已废弃，新的系统版本上
+            // 沉浸式必须走 WindowInsetsController，否则状态栏/导航栏会压在画面上。
+            window.setDecorFitsSystemWindows(false)
+            // onCreate 阶段 decorView 还没 attach，window.insetsController 会返回 null，
+            // Android 15 上甚至直接抛 NPE（DecorView.getWindowInsetsController() on null），
+            // 导致 CarPlay 页一进就崩。这里先试一次，decorView 布局完成后再补一次。
+            val immersive = Runnable {
+                runCatching {
+                    window.insetsController?.let { controller ->
+                        controller.hide(WindowInsets.Type.systemBars())
+                        controller.systemBarsBehavior =
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    }
+                }
+            }
+            immersive.run()
+            window.decorView.post(immersive)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LOW_PROFILE or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        }
         setVendorFullScreen(true)
     }
 
@@ -1275,8 +1298,8 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
             )
         }
-        content.addView(buildHeader())
-        content.addView(space(12))
+        // 合并版：页内不再重复品牌名与图标 —— 入口页已经交代过叫什么，这里只留「‹ 首页」和状态。
+        content.addView(space(8))
 
         val statusCard = buildStatusCard(config)
 
@@ -1342,16 +1365,6 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         }
-    }
-
-    private fun buildHeader(): View {
-        val left = column()
-        left.addView(label("DiPlay Lite", 18, Ui.TEXT, true))
-        left.addView(
-            label("LITE · ${readVersionName()}", 10, Ui.MUTED).apply { setPadding(0, dip(2), 0, 0); applyLetterSpacing(0.08f) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
-        )
-        return left
     }
 
     private fun buildStatusCard(config: LiteConfig): View {
