@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合并版的整体名称：一个安装包里同时有 HiCar（OpenHC）和 CarPlay（DiPlay Lite）。 -->
+<resources>
+    <string name="app_name_merged">车机互联</string>
+</resources>

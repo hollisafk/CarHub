@@ -1,0 +1,58 @@
+package com.shilapi.xcertplay.hud
+
+internal object BydManeuverCodes {
+    const val NONE = 0
+    const val LEFT = 1
+    const val RIGHT = 2
+    const val SLIGHT_LEFT = 3
+    const val SLIGHT_RIGHT = 4
+    const val SHARP_LEFT = 7
+    const val SHARP_RIGHT = 8
+    const val U_TURN_LEFT = 9
+    const val U_TURN_RIGHT = 10
+    const val STRAIGHT = 11
+    const val ROUNDABOUT_ENTER = 13
+    const val ROUNDABOUT_EXIT = 24
+    const val DESTINATION = 48
+
+    private const val ROUNDABOUT_EXIT_BASE = 24
+    private const val ROUNDABOUT_EXIT_BASE_LEFT_HAND = 34
+
+    fun gaode(appleType: Int, drivingSide: Int): Int {
+        val leftHand = drivingSide == 1
+        if (appleType in 28..46) {
+            val exit = appleType - 27
+            return when {
+                exit > 10 -> ROUNDABOUT_ENTER
+                leftHand -> ROUNDABOUT_EXIT_BASE_LEFT_HAND + exit
+                else -> ROUNDABOUT_EXIT_BASE + exit
+            }
+        }
+        return when (appleType) {
+            1, 20 -> LEFT
+            2, 21 -> RIGHT
+            47 -> SHARP_LEFT
+            48 -> SHARP_RIGHT
+            13, 22, 49, 52 -> SLIGHT_LEFT
+            14, 23, 50, 53 -> SLIGHT_RIGHT
+            4, 18, 19, 26 -> if (leftHand) U_TURN_RIGHT else U_TURN_LEFT
+            6 -> ROUNDABOUT_ENTER
+            7 -> ROUNDABOUT_EXIT
+            10, 12, 24, 25, 27 -> DESTINATION
+            3, 5, 8, 9, 11, 51 -> STRAIGHT
+            else -> NONE
+        }
+    }
+
+    fun hudArrow(gaode: Int): Int = when (gaode) {
+        NONE -> 0
+        LEFT, SHARP_LEFT -> 1
+        RIGHT, SHARP_RIGHT -> 2
+        SLIGHT_LEFT -> 3
+        SLIGHT_RIGHT -> 5
+        U_TURN_LEFT -> 7
+        U_TURN_RIGHT -> 8
+        STRAIGHT -> 11
+        else -> 99
+    }
+}

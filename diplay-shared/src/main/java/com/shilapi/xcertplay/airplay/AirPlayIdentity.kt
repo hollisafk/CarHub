@@ -1,0 +1,18 @@
+package com.shilapi.xcertplay.airplay
+
+import java.util.UUID
+
+data class AirPlayIdentity(
+    val privateKey: ByteArray,
+    val publicKey: ByteArray,
+    val pairingId: String,
+) {
+    val publicKeyHex: String get() = publicKey.toHexString()
+
+    companion object {
+        fun generate(): AirPlayIdentity {
+            val keyPair = AirPlayCrypto.ed25519Generate()
+            return AirPlayIdentity(keyPair.privateKey, keyPair.publicKey, UUID.randomUUID().toString())
+        }
+    }
+}

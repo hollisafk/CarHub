@@ -1,0 +1,21 @@
+{
+  "_author": "愈bug (yubug-github)",
+  "project": "CarHub",
+  "backend": "github",
+  "repo_url": "https://github.com/hollisafk/CarHub",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "node": "HEAD",
+      "type": "major",
+      "branch": "main",
+      "note": "CarHub 首个对外版本：安卓车机 CarPlay / HiCar 接收端，包名 com.carhub.link，含外置 USB 蓝牙与合并版界面",
+      "tech_note": "从 OpenHC android4-support 与 DiPlay Lite 合并衍生；minSdk 16 / compileSdk 36 / versionCode 353 / versionName 0.5.3-carhub；release 签名 CN=OpenHC DiPlay Merged；连接参数与签名凭据仅本机注入，不进仓库",
+      "note_revisions": [],
+      "release": "https://github.com/hollisafk/CarHub/releases/tag/v1.0.0"
+    }
+  ],
+  "archives": [],
+  "branches": [],
+  "pending_push": []
+}
