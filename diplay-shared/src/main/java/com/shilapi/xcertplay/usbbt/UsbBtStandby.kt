@@ -67,6 +67,14 @@ object UsbBtStandby {
         onLinkReady: (() -> Unit)? = null,
         keepAlive: Boolean = true,
     ) {
+        // 合并包里 HiCar 侧也有一套外置蓝牙栈，同一个 dongle 只能有一侧在跑：
+        // 这里先拿到使用权，顺带把 HiCar 那侧真停掉（只改显示不改通路是没用的）。
+        val takenFrom = io.github.gcbond.openhc.common.UsbDongleLease.acquire(
+            io.github.gcbond.openhc.common.UsbDongleLease.CARPLAY,
+        )
+        if (takenFrom != null) {
+            diag(onDiagnostic, "usbbt-standby: dongle 使用权从 $takenFrom 交给 CarPlay（已停掉对方协议栈）")
+        }
         UsbBtPairingBus.onPairSuccess = { onPairSuccess?.invoke() }
         linkName = name.ifBlank { "DiPlay 车机" }
         this.onLinkReady = onLinkReady
@@ -127,6 +135,9 @@ object UsbBtStandby {
         }
         statusText = "常驻广播已停止"
         runCatching { worker?.join(1000) }
+        io.github.gcbond.openhc.common.UsbDongleLease.release(
+            io.github.gcbond.openhc.common.UsbDongleLease.CARPLAY,
+        )
     }
 
     val generationSnapshot: Int

@@ -15,7 +15,25 @@ class MergedApp : OpenHcApp() {
     override fun onCreate() {
         super.onCreate()
         seedSharedBluetoothSource()
+        registerUsbDongleLease()
         LiteRuntime.initialize(this)
+    }
+
+    /**
+     * 同一根外置蓝牙 dongle 在合并包里有两条互不兼容的用户态栈（CarPlay 的 UsbBtStandby、
+     * HiCar 的 UsbBluetooth）。两边各自 claimInterface 会把对方踢掉，所以由这里把各自的
+     * 「真的停掉」注册进租约：谁开始用谁 acquire，另一侧就真的被停下并释放 USB 接口。
+     *
+     * 只装 CarPlay 或只装 HiCar 的单应用包没有这个冲突，合并包才有，所以挂在合并版 Application 上。
+     */
+    private fun registerUsbDongleLease() {
+        // CarPlay 那侧的停止动作在 diplay 模块里注册（LiteRuntime.initialize），
+        // 这里只注册 HiCar 这侧：app 模块能看到 UsbBluetooth，看不到 diplay-shared 的 UsbBtStandby。
+        io.github.gcbond.openhc.common.UsbDongleLease.register(
+            io.github.gcbond.openhc.common.UsbDongleLease.HICAR,
+        ) {
+            io.github.gcbond.openhc.usb.UsbBluetooth.stop()
+        }
     }
 
     /**

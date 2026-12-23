@@ -28,6 +28,14 @@ object LiteRuntime {
         // 合并版：读取三处界面共用的深/浅色偏好，DiPlay 的 Ui 色值都是 get() 属性，这里读完就生效。
         io.github.gcbond.openhc.common.ThemePrefs.load(app)
 
+        // 外置蓝牙 dongle 在合并包里被两套栈共用，这里把「CarPlay 这侧怎么真停掉」注册给租约，
+        // 由 [io.github.gcbond.openhc.common.UsbDongleLease] 在 HiCar 接手时调用。
+        io.github.gcbond.openhc.common.UsbDongleLease.register(
+            io.github.gcbond.openhc.common.UsbDongleLease.CARPLAY,
+        ) {
+            com.shilapi.xcertplay.usbbt.UsbBtStandby.stop()
+        }
+
         val directory = logDirectory(app)
 
         val previousVerdict = LiteLog.classifyPreviousSession(directory)

@@ -2131,6 +2131,12 @@ class MainActivity : Activity() {
         }
 
         val autoBringUp = !force && !LiteConfig.usbBtAutoInitOf(this) && !config.autoConnect && !UsbBtStandby.isRunning
+        if (autoBringUp && io.github.gcbond.openhc.common.UsbDongleLease.owner == io.github.gcbond.openhc.common.UsbDongleLease.HICAR) {
+            // 这根 dongle 正被 HiCar 用着（车主可能在 HiCar 侧投屏/通话）：自动拉起让位，
+            // 真正进 CarPlay 页点连接（force）时才接手。
+            LiteLog.log("usbdongle", "自动拉起跳过：dongle 正被 HiCar 使用")
+            return
+        }
         if (autoBringUp) {
             if (usbBtAutoBroughtUp || !UsbDongleGuard.isPresent(this) || !UsbBtStandby.hasSavedPairing(this)) {
                 return

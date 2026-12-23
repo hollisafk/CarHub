@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import io.github.gcbond.openhc.common.UsbDongleLease
 import io.github.gcbond.openhc.platform.usbbt.UsbBtController
 import io.github.gcbond.openhc.platform.usbbt.UsbBtDongle
 import io.github.gcbond.openhc.platform.usbbt.UsbBtDongles
@@ -142,6 +143,13 @@ object UsbBluetooth {
      */
     fun autoStart(context: Context): Boolean {
         if (isReady() || busy) return false
+        // 合并包里这根 dongle 正被 CarPlay 用着（常驻广播/正在投屏）时，自动启用要给正在用的那侧让位：
+        // 开机自启、插拔广播都会走到这里，如果硬抢会把车主正在用的 CarPlay 掐掉。
+        // 车主自己进 HiCar 页点启用（enable/start）时照常抢，那才是明确意图。
+        if (UsbDongleLease.owner == UsbDongleLease.CARPLAY) {
+            Log.i(TAG, "自动启用跳过：dongle 正被 CarPlay 使用（${UsbDongleLease.describe()}）")
+            return false
+        }
         val app = context.applicationContext
         val dongle = UsbBtDongles.find(app) ?: run {
             status = STATUS_NO_DONGLE
@@ -185,6 +193,12 @@ object UsbBluetooth {
             "拉起协议栈，调用方：" + Throwable().stackTrace.drop(2).take(4)
                 .joinToString(" ← ") { "${it.className.substringAfterLast('.')}.${it.methodName}" },
         )
+        // 合并包里 CarPlay 侧（UsbBtStandby）也用这个 dongle：先抢使用权，把对方真停掉再初始化，
+        // 否则两边各自 claimInterface，后起来的会把对方踢掉、谁都连不上。
+        val takenFrom = UsbDongleLease.acquire(UsbDongleLease.HICAR)
+        if (takenFrom != null) {
+            Log.i(TAG, "dongle 使用权从 $takenFrom 交给 HiCar（已停掉对方协议栈）")
+        }
         stop()
         val app = context.applicationContext
         val ctrl = UsbBtController(app) { line -> Log.i(TAG, line) }
@@ -237,6 +251,7 @@ object UsbBluetooth {
     }
 
     fun stop() {
+        val wasRunning = host != null || controller != null
         host?.shutdown()
         host = null
         controller?.stop()
@@ -246,6 +261,9 @@ object UsbBluetooth {
         info = null
         busy = false
         status = STATUS_STOPPED
+        // 只有真的持有一份在跑的栈时才归还使用权：start() 里 acquire 之后会先 stop() 收尾，
+        // 那时不能把刚拿到手的租约还掉。
+        if (wasRunning) UsbDongleLease.release(UsbDongleLease.HICAR)
     }
 
     /**
