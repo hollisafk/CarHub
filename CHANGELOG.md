@@ -1,5 +1,20 @@
 # 更新记录
 
+## 1.0.6（7）
+
+CarLink 在高版本安卓上「手机不弹窗 / 弹窗了输码也连不上」的根因是运行时权限没申请，两个都补上。
+
+- 安卓 12+ 补申请「附近的设备」：`BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` / `BLUETOOTH_ADVERTISE`。
+  缺 `BLUETOOTH_ADVERTISE` 时 `startAdvertising` 直接抛 `SecurityException`（日志里只会看到
+  `startAdvertising exception: Need android.permission.BLUETOOTH_ADVERTISE`），车机根本不广播，
+  手机侧自然没有 CarWith 弹窗；缺 `BLUETOOTH_CONNECT` 时 GATT 服务注册被拒。
+- 安卓 13+ 补申请 `NEARBY_WIFI_DEVICES`。缺这个权限时 `WifiP2pManager.createGroup()` 只回 `reason=0`，
+  表现为「弹窗有了、输入配对码后一直连不上」，热机组也建不起来。
+- 授权回调与 `onResume` 里主动重开一次广播 / 重新建组（`CarLinkManager.retryPairingBroadcast()`），
+  不用再等 60 秒看门狗；蓝牙权限被拒会给明确提示。
+- `BleDiscoveryServer` 诊断快照新增 `nearbyPermissions=scan/connect/advertise` 三项状态。
+
+
 ## 1.0.5（6）
 
 合并包里 CarLink 入口点击闪退的修复，以及桌面图标被库模块盖掉的问题。

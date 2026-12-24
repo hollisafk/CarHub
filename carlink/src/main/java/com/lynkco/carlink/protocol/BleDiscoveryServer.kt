@@ -18,6 +18,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.UUID
@@ -73,6 +74,19 @@ class BleDiscoveryServer(
     @Volatile
     private var isAdvertising = false
     @Volatile
+    private var lastAdvertiseStartAt = 0L
+
+    /** 广播是否已经在跑（给上层做「别重复重启」判断，重复 start 只会拿到 code=3 ALREADY_STARTED）。 */
+    val advertisingRunning: Boolean
+        get() = isAdvertising
+
+    /**
+     * 广播启动是异步的：刚 start 完 [isAdvertising] 还是 false，这时如果上层又踢一次
+     * restartAdvertise，就会撞出 code=3 ALREADY_STARTED。加个短窗口把重复调用吞掉。
+     */
+    private fun advertiseStartPending(): Boolean =
+        !isAdvertising && SystemClock.elapsedRealtime() - lastAdvertiseStartAt < 2000L
+    @Volatile
     private var lastAdvertiseError = -1
     @Volatile
     private var lastGattError = ""
@@ -115,6 +129,13 @@ class BleDiscoveryServer(
         }
 
         override fun onStartFailure(errorCode: Int) {
+            // code=3 ALREADY_STARTED 说明之前那次其实已经起来了，别把状态翻成未广播。
+            if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) {
+                isAdvertising = true
+                lastAdvertiseError = -1
+                onLog("BLE Advertise already started (code=3)")
+                return
+            }
             isAdvertising = false
             lastAdvertiseError = errorCode
             onLog("BLE Advertise failed code=$errorCode (expected on AVD without BLE hardware)")
@@ -126,7 +147,7 @@ class BleDiscoveryServer(
         active = true
         pausedForSession = false
         currentPin = generatePin()
-        onLog("BLE start: active=true pin=$currentPin")
+        onLog("BLE start: active=true pin=$currentPin nearby=${nearbyPermissionState()}")
         onPinGenerated(currentPin)
         if (!btReceiverRegistered) {
             try {
@@ -166,6 +187,10 @@ class BleDiscoveryServer(
     }
 
     fun restartAdvertise(regeneratePin: Boolean = true) {
+        if (advertiseStartPending()) {
+            onLog("BLE restartAdvertise skipped: previous start still in flight")
+            return
+        }
         if (regeneratePin) {
             currentPin = generatePin()
             onPinGenerated(currentPin)
@@ -344,6 +369,7 @@ class BleDiscoveryServer(
             .addServiceData(ParcelUuid(ADV_CAR_INFO_2_UUID), scanNameBytes)
             .build()
         try {
+            lastAdvertiseStartAt = SystemClock.elapsedRealtime()
             adv.startAdvertising(settings, data, scanResponse, advertiseCallback)
         } catch (t: Throwable) {
             onLog("startAdvertising exception: ${t.message}")
@@ -507,12 +533,21 @@ class BleDiscoveryServer(
     fun diagnosticSnapshot(): String = buildString {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         appendLine("active=$active pausedForSession=$pausedForSession isAdvertising=$isAdvertising")
+        appendLine("nearbyPermissions=${nearbyPermissionState()}")
         appendLine("gattRegistered=${gattServer != null} lastGattError='$lastGattError'")
         appendLine("adapter=${if (adapter == null) "null" else "enabled=${adapter.isEnabled} state=${adapter.state} name=${adapter.name}"}")
         appendLine("advertiserAvailable=${try { adapter?.bluetoothLeAdvertiser != null } catch (_: Throwable) { false }} lastAdvertiseError=$lastAdvertiseError")
         appendLine("serialByte=$serialByte currentPin=$currentPin effectivePin=$effectiveAuthPin reconnectZeroPin=$lastReconnectZeroPin")
         appendLine("lastPhoneManufacturer=$lastPhoneManufacturer lastPhoneModel=$lastPhoneModel")
         appendLine("cccdEnabled=$cccdEnabled pendingWriteChunks=${synchronized(writeCache) { writeCache.keys.toList() }}")
+    }
+
+    private fun nearbyPermissionState(): String {
+        if (android.os.Build.VERSION.SDK_INT < 31) return "granted(<31 装即授予)"
+        fun ok(p: String) = context.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return "scan=${ok(android.Manifest.permission.BLUETOOTH_SCAN)} " +
+            "connect=${ok(android.Manifest.permission.BLUETOOTH_CONNECT)} " +
+            "advertise=${ok(android.Manifest.permission.BLUETOOTH_ADVERTISE)}"
     }
 
     private fun safeAdapterDesc(): String {
@@ -548,6 +583,7 @@ class BleDiscoveryServer(
 
     companion object {
         private const val WATCHDOG_MS = 60_000L
+        private const val ADVERTISE_FAILED_ALREADY_STARTED = 3
         val ADV_SERVICE_UUID: UUID = UUID.fromString("0000FCFB-0000-1000-8000-00805F9B34FB")
         val ADV_CAR_INFO_1_UUID: UUID = UUID.fromString("00000001-0000-1000-8000-00805F9B34FB")
         val ADV_CAR_INFO_2_UUID: UUID = UUID.fromString("00000002-0000-1000-8000-00805F9B34FB")

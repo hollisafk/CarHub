@@ -198,7 +198,12 @@ class CarLinkManager(
         onPhoneBleConnected = { mac ->
             updateState { copy(phase = LinkPhase.CONNECTING, statusDetail = "BLE 握手成功 ($mac)，等待 ${currentBandLabel()} 接入") }
         },
-        wifiInfoProvider = { mfg -> wifi24g.buildBleConnectionJson(prefs.carName, mfg) },
+        wifiInfoProvider = { mfg ->
+            // 手机这时候已经在等回包了，先确保 Wi-Fi 通路真的建起来（组没建好就回 SSID，
+            // 手机会拿着一个不存在的热点去连，表现就是「输完码一直转圈」）。
+            wifi24g.ensureTransportReady(prefs.carName, prefs.wirelessMode, prefs.wifi24gChannel)
+            wifi24g.buildBleConnectionJson(prefs.carName, mfg)
+        },
         carNameProvider = { prefs.carName },
         // Scheme B (verified against vivo Jovi InCar classes5.dex): always advertise ver=1.5 / 17B
         // so both 1.x phones (Xiaomi/OPPO) and 2.0 phones (vivo) discover immediately, then
@@ -735,6 +740,24 @@ class CarLinkManager(
 
     fun ensureWirelessReady() {
         if (!started) return
+        wifi24g.ensureTransportReady(prefs.carName, prefs.wirelessMode, prefs.wifi24gChannel)
+    }
+
+    /**
+     * 「附近的设备」权限刚被授予、或蓝牙刚打开时立即重试配对广播。
+     *
+     * 安卓 12 起 BLE 广播要 BLUETOOTH_ADVERTISE、GATT 服务注册要 BLUETOOTH_CONNECT；
+     * 首次进页面时系统权限弹窗还没点，广播必然是失败的（startAdvertising 抛 SecurityException）。
+     * 光靠 60 秒看门狗重试会让用户干等一分钟，所以在授权回调 / onResume 里主动踢一次。
+     */
+    fun retryPairingBroadcast() {
+        if (!started || sessionActive) return
+        if (bleServer.advertisingRunning) {
+            appendLog("BLE advertise already running -> skip restart")
+        } else {
+            appendLog("Retry BLE advertise (permission or adapter state changed)")
+            bleServer.restartAdvertise(regeneratePin = false)
+        }
         wifi24g.ensureTransportReady(prefs.carName, prefs.wirelessMode, prefs.wifi24gChannel)
     }
 

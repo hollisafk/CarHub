@@ -236,6 +236,10 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         app.clusterController.startMonitoring()
         app.carLinkManager.ensureStarted()
         app.carLinkManager.ensureWirelessReady()
+        // 从系统设置里补授「附近的设备」后回到页面，这里补一次广播，不用等 60 秒看门狗。
+        if (bluetoothPermissionsGranted()) {
+            app.carLinkManager.retryPairingBroadcast()
+        }
         updateDayNightButtonLabel()
         updateModeSummaryText()
     }
@@ -710,6 +714,15 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         }
     }
 
+    private fun bluetoothPermissionsGranted(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true
+        return listOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+        ).all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+    }
+
     private fun requestNeededPermissions() {
         val perms = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -720,11 +733,42 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         if (android.os.Build.VERSION.SDK_INT <= 28) {
             perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
+        // 安卓 12 起蓝牙分成「附近的设备」三个运行时权限：少了 BLUETOOTH_ADVERTISE 广播发不出去、
+        // 少了 BLUETOOTH_CONNECT GATT 服务注册不上，手机就永远看不到车、也不会弹 CarWith 窗口。
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            perms.add(Manifest.permission.BLUETOOTH_SCAN)
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            perms.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        }
+        // 安卓 13 起 Wi-Fi P2P / 热点归到「附近的 WiFi 设备」。没这个权限时 createGroup 只会回 reason=0，
+        // 手机按配对码连上来却永远建不成组 —— 表现就是「弹窗有了、输码连不上」。
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            perms.add("android.permission.NEARBY_WIFI_DEVICES")
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1001)
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_RUNTIME)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RUNTIME) {
+            // 授权后立刻重开 BLE 广播，不然要等 60 秒看门狗，手机侧一直看不到车。
+            app.carLinkManager.retryPairingBroadcast()
+            val denied = permissions.filterIndexed { i, _ -> grantResults.getOrNull(i) != PackageManager.PERMISSION_GRANTED }
+            if (denied.any { it.contains("BLUETOOTH") }) {
+                Toast.makeText(this, "蓝牙权限被拒绝，手机将搜不到本车机（可在系统设置里重新授予「附近的设备」）", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -780,5 +824,6 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     companion object {
         private const val KEY_SETTINGS_OPEN = "settings_open"
         private const val KEY_SETTINGS_TAB = "settings_tab"
+        private const val REQ_RUNTIME = 1001
     }
 }

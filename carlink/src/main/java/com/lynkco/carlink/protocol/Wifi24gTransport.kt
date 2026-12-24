@@ -63,6 +63,8 @@ class Wifi24gTransport(
     private var p2pManager: WifiP2pManager? = null
     private var p2pChannel: WifiP2pManager.Channel? = null
     @Volatile
+    private var lastP2pAttemptAt = 0L
+    @Volatile
     private var localOnlyHotspotBssid: String? = null
     private var localOnlyHotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var localOnlyHotspotCallback: WifiManager.LocalOnlyHotspotCallback? = null
@@ -649,6 +651,14 @@ class Wifi24gTransport(
 
     @SuppressLint("MissingPermission")
     fun startWifiP2pGroup(retryCount: Int = 0) {
+        // 上层（onResume / ensureStarted / 授权回调）会短时间内连打几次建组请求，重复的 createGroup
+        // 只会刷屏并撞 BUSY，这里把 1.5 秒内的重复首轮调用吞掉。
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (retryCount == 0 && now - lastP2pAttemptAt < 1500L) {
+            onLog("Wi-Fi P2P createGroup already in flight -> skip duplicate request")
+            return
+        }
+        lastP2pAttemptAt = now
         try {
             val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             if (wifiManager != null && !wifiManager.isWifiEnabled) {
@@ -667,6 +677,12 @@ class Wifi24gTransport(
             }
             p2pManager = mgr
             val ch = p2pChannel ?: mgr.initialize(context.applicationContext, Looper.getMainLooper(), null).also { p2pChannel = it }
+            // 安卓 13 起 P2P 归「附近的 WiFi 设备」，没授权时 createGroup 只会回 reason=0，很难看出原因。
+            if (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission("android.permission.NEARBY_WIFI_DEVICES") != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                onLog("WARN NEARBY_WIFI_DEVICES not granted -> Wi-Fi P2P createGroup will fail (reason=0)")
+            }
             onLog("Wi-Fi P2P requestGroupInfo (retry=$retryCount)")
             mgr.requestGroupInfo(ch) { existing ->
                 if (existing != null && existing.isGroupOwner && !existing.networkName.isNullOrEmpty()) {
