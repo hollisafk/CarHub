@@ -651,6 +651,29 @@ class UsbBtController(
         return true
     }
 
+    /**
+     * 投屏期间关掉「可被查询」（只留 page scan）：dongle 不再周期性发 inquiry 应答，
+     * 2.4G 空口让给投屏。**寻呼扫描保留**，所以已经配对过的手机照样能回连。
+     *
+     * 传 false 就按当前的 [discoverable] 恢复。投屏开始时调 true、结束时调 false。
+     * 任何一步失败都只记日志：这只是优化，不能让投屏建不起来。
+     */
+    @Volatile
+    private var projectionQuiet = false
+
+    fun setProjectionActive(active: Boolean): Boolean {
+        if (!isReady) return false
+        if (projectionQuiet == active) return true
+        val mode = if (active) Hci.SCAN_ENABLE_PAGE else if (discoverable) Hci.SCAN_ENABLE_BOTH else Hci.SCAN_ENABLE_PAGE
+        if (writeScanEnable(mode) != 0) {
+            log("投屏时改扫描模式失败（目标 0x${mode}），继续投屏")
+            return false
+        }
+        projectionQuiet = active
+        log(if (active) "投屏开始：关掉 inquiry 扫描（0x${Hci.SCAN_ENABLE_PAGE}），把 2.4G 空口让给投屏" else "投屏结束：扫描模式恢复成 0x$mode")
+        return true
+    }
+
     /** 停掉：关传输层、清状态。 */
     fun stop() {        isReady = false
         closeQuietly()

@@ -87,6 +87,20 @@ internal class AudioOutput(
     private var videoActive = false
 
     /**
+     * 设置里的「无线抗卡顿缓冲」（毫秒，自动档在这里已经解析成具体值）。
+     *
+     * 这台车机是 2.4G 单频 + 外置蓝牙，WiFi 扫描 / dongle 跳频和投屏抢同一段空口时，
+     * 数据不丢、只是晚到几百毫秒；缓冲薄了就会听见「卡一下」。所以无线时媒体和导航都垫。
+     */
+    private val baseCushionMillis: Int = prefs.resolvedCushionMillis()
+
+    /** 放空太频繁时自动再加厚的量（0 起，最多 [THICKEN_MAX_MILLIS]）。受 [lock] 保护。 */
+    private var extraCushionMillis = 0
+
+    /** 最近几次放空的时刻（单调时钟毫秒），只留 [THICKEN_WINDOW_MILLIS] 之内的。受 [lock] 保护。 */
+    private val starvationTimes = java.util.ArrayDeque<Long>()
+
+    /**
      * 一个播放器对应的一路声音。[lane] 是这一路的编号（[AudioPacket.lane]，见 [AudioBus.lane]）：手机往一路声音里混进
      * 提示音之类时，SSRC 高 16 位的用途会变（例如 1 → 4097、1 → 0），SSRC 的附加标志位也会来回换，这些都还是同一路，
      * 要接着用原来的播放器，不然会同时有两个播放器交替放空。载荷带包尾路号时只按包尾分路。用途变了要换声道时 [route]
@@ -105,7 +119,10 @@ internal class AudioOutput(
             DiagnosticLog.log(TAG, "[$attemptId] ${label()}播放器：$event")
             when (event) {
                 is AudioPlayer.Event.Started, is AudioPlayer.Event.Resumed -> sound(true)
-                is AudioPlayer.Event.Starved -> sound(false)
+                is AudioPlayer.Event.Starved -> {
+                    sound(false)
+                    onStarved(usage)
+                }
                 is AudioPlayer.Event.Failed -> if (event.fatal) sound(false)
                 else -> Unit
             }
@@ -247,13 +264,19 @@ internal class AudioOutput(
     /**
      * 视频开始/停止出帧时由视频侧调用。
      *
-     * 只影响**之后新建**的音乐播放器：已经在播的播放器换缓冲要重建音轨，会断一下声音，比不同步更难受。
-     * 实际使用中投屏时视频流一直在，第一个音乐播放器建出来就是对的。
+     * 以前这里会让音乐退回薄缓冲（为了音画同步），实车证明那是投屏卡顿的主因：投屏期间无线本来就会
+     * 掉几百毫秒的数据，缓冲一薄就必然放空。现在投屏时音乐照样垫，只把上限压到
+     * [VIDEO_CUSHION_CAP_MILLIS]，够抗抖动又不至于看出音画不同步。
+     *
+     * 只影响**之后新建**的音乐播放器；已经在播的那一路要换厚度走 [onStarved] 的加厚（不重建音轨）。
      */
     fun onVideoActive(active: Boolean) {
         if (videoActive == active) return
         videoActive = active
-        DiagnosticLog.log(TAG, "[$attemptId] 视频${if (active) "开始出帧，音乐改用薄缓冲（保证音画同步）" else "停止出帧，音乐恢复厚缓冲"}")
+        DiagnosticLog.log(
+            TAG,
+            "[$attemptId] 视频${if (active) "开始出帧，音乐抗卡顿缓冲封顶 ${VIDEO_CUSHION_CAP_MILLIS}ms（导航不封顶）" else "停止出帧，音乐恢复设置里的完整缓冲"}",
+        )
     }
 
     /** 连接结束：停掉播放、放掉焦点、写完抓包。只在调度线程上调用（执行器已经停了，不会再有回调）。 */
@@ -372,10 +395,10 @@ internal class AudioOutput(
         }
         val usage = usageOf(packet.route)
         val stream = Stream(key, usage)
-        // 播视频时音乐不垫：垫下去就是一秒的音画不同步。纯听音乐时垫（无线还要再多垫一点）。
-        val videoThin = videoActive && usage == AudioUsage.MEDIA
-        val cushioned = wireless && !videoThin && (usage == AudioUsage.MEDIA || usage == AudioUsage.NAVIGATION)
-        stream.player = AudioPlayer(format, stream, if (cushioned) tuning.withCushion(WIRELESS_CUSHION_MILLIS) else tuning, usage)
+        // 投屏时音乐也保留抗卡顿缓冲，只是封顶到 400ms（再厚就音画不同步得能看出来）；
+        // 只有导航那一路不封顶——它没有画面，晚一点无所谓，断掉反而会漏掉播报。
+        val cushion = cushionFor(usage)
+        stream.player = AudioPlayer(format, stream, if (cushion > 0) tuning.withCushion(cushion) else tuning, usage)
         volumes[usage]?.let { stream.player.setVolume(it) }
         streams[key] = stream
         DiagnosticLog.log(
@@ -386,8 +409,58 @@ internal class AudioOutput(
         return stream
     }
 
-    private fun unsupported(stream: AudioStreamInfo, why: String): Stream? {
-        unsupportedSessions += stream.dataSessionId
+    /**
+     * 这一路现在该垫多少毫秒。无线才垫；媒体在投屏时封顶 [VIDEO_CUSHION_CAP_MILLIS]，
+     * 导航不封顶，电话 / 语音 / 铃声不垫（它们对延迟最敏感，垫下去就是「喂」完等一秒）。
+     */
+    private fun cushionFor(usage: AudioUsage): Int {
+        if (!wireless) return 0
+        if (usage != AudioUsage.MEDIA && usage != AudioUsage.NAVIGATION) return 0
+        val total = baseCushionMillis + extraCushionMillis
+        return when (usage) {
+            AudioUsage.MEDIA -> if (videoActive) minOf(total, VIDEO_CUSHION_CAP_MILLIS) else total
+            else -> total
+        }
+    }
+
+    /**
+     * 某一路放空了。无线投屏时数据一般只是「晚到」，放空几次说明缓冲确实不够厚：
+     * [THICKEN_WINDOW_MILLIS] 之内放空 [THICKEN_STARVATIONS] 次就再加 [THICKEN_STEP_MILLIS]，
+     * 累计最多加 [THICKEN_MAX_MILLIS]。
+     *
+     * 加厚走 [AudioPlayer.raiseCushion]：只抬高队列门槛，不重建音轨、不清队列，正在播的声音不断。
+     */
+    private fun onStarved(usage: AudioUsage) {
+        if (!wireless) return
+        if (usage != AudioUsage.MEDIA && usage != AudioUsage.NAVIGATION) return
+        val now = SystemClock.elapsedRealtime()
+        val grown: Int
+        val targets = mutableListOf<Pair<Stream, Int>>()
+        synchronized(lock) {
+            starvationTimes.addLast(now)
+            while (starvationTimes.isNotEmpty() && now - starvationTimes.first > THICKEN_WINDOW_MILLIS) {
+                starvationTimes.removeFirst()
+            }
+            if (starvationTimes.size < THICKEN_STARVATIONS) return
+            if (extraCushionMillis >= THICKEN_MAX_MILLIS) return
+            extraCushionMillis = minOf(THICKEN_MAX_MILLIS, extraCushionMillis + THICKEN_STEP_MILLIS)
+            grown = extraCushionMillis
+            starvationTimes.clear()
+            for (s in streams.values) {
+                val c = cushionFor(s.usage)
+                if (c > 0) targets += s to c
+            }
+        }
+        val applied = targets.count { (s, c) -> s.player.raiseCushion(c) }
+        DiagnosticLog.log(
+            TAG,
+            "[$attemptId] ${THICKEN_WINDOW_MILLIS / 1000} 秒内放空 ${THICKEN_STARVATIONS} 次，" +
+                "抗卡顿缓冲加厚到 +${grown}ms（媒体封顶 ${VIDEO_CUSHION_CAP_MILLIS}ms，导航不封顶）；" +
+                "本次加厚了 $applied / ${targets.size} 路，既不重建音轨也不丢队列",
+        )
+    }
+
+    private fun unsupported(stream: AudioStreamInfo, why: String): Stream? {        unsupportedSessions += stream.dataSessionId
         DiagnosticLog.log(TAG, "[$attemptId] 放不了这次的声音：$why")
         return null
     }
@@ -410,8 +483,17 @@ internal class AudioOutput(
         /** 每一路每这么多包记一行统计（媒体 AAC 约 10 秒）。 */
         const val STATS_EVERY = 500L
 
-        /** 无线时音乐和导航多攒的毫秒数：车机扫描 WiFi 时投屏信道一次停 0.1～0.3 秒，留点余量。 */
+        /** 无线时音乐和导航多攒的毫秒数（设置里没选时的默认值）：车机扫描 WiFi 时投屏信道一次停 0.1～0.3 秒。 */
         const val WIRELESS_CUSHION_MILLIS = 300
+
+        /** 投屏时音乐的抗卡顿缓冲封顶：再厚就能看出音画不同步。导航那一路不封顶。 */
+        const val VIDEO_CUSHION_CAP_MILLIS = 400
+
+        /** 动态加厚的步长 / 上限 / 统计窗口与触发次数。 */
+        const val THICKEN_STEP_MILLIS = 150
+        const val THICKEN_MAX_MILLIS = 600
+        const val THICKEN_WINDOW_MILLIS = 90_000L
+        const val THICKEN_STARVATIONS = 2
 
         /** 控制连接上的声音这么久之内收到过，就算还在放。 */
         private const val CONTROL_AUDIO_ACTIVE_MS = 1_500L

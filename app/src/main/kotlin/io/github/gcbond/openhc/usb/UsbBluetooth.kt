@@ -29,6 +29,11 @@ object UsbBluetooth {
 
     private val main = Handler(Looper.getMainLooper())
 
+    /** 投屏时的扫描模式调整走这条线程：HCI 命令要等回执，不能在调用方线程上堵。 */
+    private val projectionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "OpenHC-UsbBt-Projection").also { it.isDaemon = true }
+    }
+
     @Volatile
     private var controller: UsbBtController? = null
 
@@ -335,6 +340,21 @@ object UsbBluetooth {
 
     /** 停掉 dongle 的 BLE 广播。重复调用无害。 */
     fun stopAdvertising(): Boolean = controller?.stopLeAdvertising() ?: false
+
+    /**
+     * 投屏开始 / 结束时调：投屏期间关掉 dongle 的 inquiry 扫描，把 2.4G 空口让给 WiFi 投屏
+     * （page scan 保留，已配对的手机照样回连）。串行在一条后台线程上做，不阻塞调用方。
+     */
+    fun setProjectionActive(active: Boolean) {
+        val ctrl = controller ?: return
+        projectionExecutor.execute {
+            try {
+                ctrl.setProjectionActive(active)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "投屏时调整 dongle 扫描模式失败：${e.javaClass.simpleName}：${e.message}")
+            }
+        }
+    }
 
     /**
      * 忘掉这台手机的配对：删掉存下的链路密钥。手机那边还留着记录，所以下次连会重新配对一次。

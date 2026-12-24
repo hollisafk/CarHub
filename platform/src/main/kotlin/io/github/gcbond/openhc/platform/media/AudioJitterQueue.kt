@@ -21,9 +21,9 @@ import kotlin.concurrent.withLock
  * 帧（frame）指一个采样时刻的全部声道。线程安全。时间取自 [clockNanos]（单调时钟，测试里可以换）。
  */
 class AudioJitterQueue(
-    val startFrames: Int,
-    val targetFrames: Int,
-    val maxFrames: Int,
+    start: Int,
+    target: Int,
+    max: Int,
     val trimHoldMillis: Long = 2_000,
     val trimSpacingMillis: Long = 200,
     val trimStepFrames: Int = 1,
@@ -35,6 +35,19 @@ class AudioJitterQueue(
     private val lock = ReentrantLock()
     private val ready = lock.newCondition()
     private val chunks = ArrayDeque<Chunk>()
+
+    /** 起播门槛 / 削峰目标 / 上限：播放中可以被 [raiseFloors] 抬高（无线抗卡顿缓冲加厚）。 */
+    @Volatile
+    var startFrames: Int = start
+        private set
+
+    @Volatile
+    var targetFrames: Int = target
+        private set
+
+    @Volatile
+    var maxFrames: Int = max
+        private set
     private var buffered = 0L
     private var releasing = false
     private var closed = false
@@ -52,8 +65,8 @@ class AudioJitterQueue(
     private var lastTrim: Long? = null
 
     init {
-        require(startFrames > 0) { "起播门槛必须为正" }
-        require(startFrames <= targetFrames && targetFrames <= maxFrames) { "要求 起播门槛 ≤ 目标 ≤ 上限" }
+        require(start > 0) { "起播门槛必须为正" }
+        require(start <= target && target <= max) { "要求 起播门槛 ≤ 目标 ≤ 上限" }
         require(trimHoldMillis >= 0 && trimSpacingMillis >= 0 && startWindowMillis >= 0) { "削峰的时间不能为负" }
         require(trimStepFrames > 0) { "每次削峰的帧数必须为正" }
     }
@@ -133,6 +146,26 @@ class AudioJitterQueue(
                 waitNanos = ready.awaitNanos(waitNanos)
             }
             return null
+        }
+    }
+
+    /**
+     * 播放中把起播门槛 / 削峰目标 / 上限一起抬高（无线抗卡顿缓冲动态加厚）。
+     *
+     * 只往高里调、不往下调：已经攒下的数据和正在走的播放头都不用动，不重建音轨、不丢队列。
+     * 返回值表示这次是否真的抬高了。
+     */
+    fun raiseFloors(startFrames: Int, targetFrames: Int, maxFrames: Int): Boolean {
+        require(startFrames > 0) { "起播门槛必须为正" }
+        require(startFrames <= targetFrames && targetFrames <= maxFrames) { "要求 起播门槛 ≤ 目标 ≤ 上限" }
+        lock.withLock {
+            if (startFrames <= this.startFrames && targetFrames <= this.targetFrames && maxFrames <= this.maxFrames) {
+                return false
+            }
+            this.startFrames = maxOf(this.startFrames, startFrames)
+            this.targetFrames = maxOf(this.targetFrames, targetFrames)
+            this.maxFrames = maxOf(this.maxFrames, maxFrames)
+            return true
         }
     }
 

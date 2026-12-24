@@ -27,9 +27,18 @@ import java.nio.ByteBuffer
 class AudioPlayer(
     val format: Format,
     private val listener: Listener = Listener { },
-    val tuning: AudioTuning = AudioTuning(),
+    tuning: AudioTuning = AudioTuning(),
     val usage: AudioUsage = AudioUsage.MEDIA,
 ) : Closeable {
+
+    /** 当前的调音参数。播放中可以被 [raiseCushion] 换掉（无线抗卡顿缓冲加厚），换的时候不重建音轨。 */
+    @Volatile
+    var tuning: AudioTuning = tuning
+        private set
+
+    /** 已经加厚了多少毫秒（相对构造时传进来的那份 [tuning]）。 */
+    @Volatile
+    private var cushionMillis: Int = tuning.cushionMillis
 
     enum class Encoding { PCM_16, AAC }
 
@@ -87,9 +96,19 @@ class AudioPlayer(
             override fun toString() = "开始出声（起播缓冲 ${bufferedMillis}ms）"
         }
 
-        /** 输出放空，暂停并重新攒数据（手机暂停播放或数据断流）。[count] 是累计次数。 */
-        class Starved(val count: Int) : Event() {
-            override fun toString() = "缓冲放空，暂停并重新攒数据（累计 $count 次）"
+        /** 输出放空，暂停并重新攒数据（手机暂停播放或数据断流）。[count] 是累计次数，[gapMillis] 是这次断流多久。 */
+        class Starved(val count: Int, val gapMillis: Long = 0L) : Event() {
+            override fun toString() = "缓冲放空，暂停并重新攒数据（累计 $count 次，这次断流 ${gapMillis}ms）"
+        }
+
+        /** 欠载宽限期内数据又来了：没暂停、没丢残量，只是断了一下。 */
+        class HeldOver(val gapMillis: Long) : Event() {
+            override fun toString() = "缓冲见底 ${gapMillis}ms 后数据补上，没停音轨、没丢残量"
+        }
+
+        /** 无线抗卡顿缓冲被加厚（播放中动态抬高门槛，不重建音轨）。 */
+        class CushionRaised(val cushionMillis: Int, val startMillis: Int) : Event() {
+            override fun toString() = "抗卡顿缓冲加厚到 +${cushionMillis}ms（起播门槛 ${startMillis}ms），音轨和队列都没重建"
         }
 
         /** 放空之后重新攒够、又开始出声。 */
@@ -118,9 +137,9 @@ class AudioPlayer(
     }
 
     private val queue = AudioJitterQueue(
-        startFrames = tuning.startFrames(format.sampleRate),
-        targetFrames = tuning.targetFrames(format.sampleRate),
-        maxFrames = tuning.maxFrames(format.sampleRate),
+        start = tuning.startFrames(format.sampleRate),
+        target = tuning.targetFrames(format.sampleRate),
+        max = tuning.maxFrames(format.sampleRate),
         trimHoldMillis = tuning.trimHoldMillis.toLong(),
         trimSpacingMillis = tuning.trimSpacingMillis.toLong(),
         trimStepFrames = tuning.trimStepFrames(format.sampleRate),
@@ -157,6 +176,9 @@ class AudioPlayer(
     private var appliedVolume = 1f
     private var latencyAt = 0L
 
+    /** 输出已经见底、正在等数据的起始时刻（单调时钟纳秒）；没在等为 0。只在播放线程上访问。 */
+    private var starvedSinceNanos = 0L
+
     /** 送进解码器、解出来的帧数：差值就是还在解码器里的。 */
     private var decoderInFrames = 0L
     private var decoderOutFrames = 0L
@@ -181,6 +203,27 @@ class AudioPlayer(
 
     /** 累计放空次数。 */
     val starvations: Int get() = queue.starvations
+
+    /**
+     * 播放中把抗卡顿缓冲再加厚 [millis]（相对构造时的参数，只往高里调）。
+     *
+     * 只抬高队列的门槛（起播 / 目标 / 上限），**不重建音轨、不清队列**，正在播的声音不断。
+     * 返回是否真的变厚了。任意线程调用。
+     */
+    fun raiseCushion(millis: Int): Boolean {
+        if (millis <= cushionMillis) return false
+        val rate = format.sampleRate
+        val next = tuning.withCushion(millis)
+        cushionMillis = millis
+        tuning = next
+        val raised = queue.raiseFloors(
+            next.startFrames(rate),
+            next.targetFrames(rate),
+            next.maxFrames(rate),
+        )
+        if (raised) emit(Event.CushionRaised(millis, AudioTuning.millisFor(rate, next.startFrames(rate).toLong()).toInt()))
+        return raised
+    }
 
     /** 稳态削峰丢掉的块数和毫秒数（累计）。 */
     val trimmedChunks: Int get() = queue.trimmedChunks
@@ -256,6 +299,11 @@ class AudioPlayer(
                     if (playing) decoder?.let { drainQuietly(it, 0L) }
                     checkStarved()
                 } else {
+                    if (starvedSinceNanos != 0L) {
+                        val gap = (System.nanoTime() - starvedSinceNanos) / 1_000_000
+                        starvedSinceNanos = 0L
+                        emit(Event.HeldOver(gap))
+                    }
                     when (format.encoding) {
                         Encoding.PCM_16 -> writePcm(chunk.data, 0, chunk.data.size)
                         Encoding.AAC -> decode(chunk.data)
@@ -392,7 +440,19 @@ class AudioPlayer(
         if (!playing || queue.bufferedFrames > 0) return
         val head = t.playbackHeadPosition.toLong() and UINT32
         val left = (framesWritten - head) and UINT32
-        if (left > trackRate.toLong() * LOW_WATER_MILLIS / 1000) return
+        if (left > trackRate.toLong() * LOW_WATER_MILLIS / 1000) {
+            // 还没见底：这一轮的断流结束了（数据在宽限期内补上，或者本来就没断）。
+            starvedSinceNanos = 0L
+            return
+        }
+        val now = System.nanoTime()
+        if (starvedSinceNanos == 0L) starvedSinceNanos = now
+        val gapMillis = (now - starvedSinceNanos) / 1_000_000
+        if (gapMillis < STARVE_GRACE_MILLIS) {
+            // 宽限期：音轨继续挂着（这几毫秒顶层会自然补静音），数据补上就能直接续写，
+            // 不做 pause+flush+重新攒，免得把一次几百毫秒的晚到放大成明显的「卡一下」。
+            return
+        }
         t.pause()
         // 暂停后把音轨里还没播的残量丢掉：不丢的话，重新开始放时这块旧数据会被再送一遍，
         // 表现就是「同一句话重复好几遍」（实机踩到，微信语音通话尤其明显——它的数据断断续续，
@@ -405,8 +465,9 @@ class AudioPlayer(
         // flush 之后播放头归零，之后按 framesWritten 算积压要跟着重来。
         framesWritten = 0
         playing = false
+        starvedSinceNanos = 0L
         queue.onStarved()
-        emit(Event.Starved(queue.starvations))
+        emit(Event.Starved(queue.starvations, gapMillis))
     }
 
     private fun reportDrops() {
@@ -579,6 +640,12 @@ class AudioPlayer(
 
         /** AudioTrack 里剩下不到这么多毫秒、队列又空着，就算放空。 */
         const val LOW_WATER_MILLIS = 10L
+
+        /**
+         * 见底后先等这么久再暂停 + flush：无线投屏时数据只是「晚到」而不是「丢了」，
+         * 几百毫秒的断流在宽限期内补上就直接续写，不做 flush 和重新攒，听感上不断。
+         */
+        const val STARVE_GRACE_MILLIS = 120L
         const val INPUT_TIMEOUT_US = 10_000L
 
         /** 送进一帧后等它解出来的上限。 */

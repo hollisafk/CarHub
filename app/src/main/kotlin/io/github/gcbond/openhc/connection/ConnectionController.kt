@@ -633,9 +633,10 @@ class ConnectionController(context: Context) {
                 mutableDecoder.value = it
             }
         }
-        // 有视频流了：让音频改用薄缓冲。视频解码到上屏只要 13ms，音频厚缓冲却要 1000ms，
-        // 差一秒就是音画不同步（实测安卓 9 车机播视频时很明显）。
+        // 有视频流了：告诉音频现在是投屏（音乐缓冲封顶 400ms，导航不封顶）。
+        // 有线连接也把 dongle 的 inquiry 扫描关掉：外置蓝牙和 2.4G WiFi 抢同一段空口，投屏卡顿一半是它。
         current.audio?.onVideoActive(true)
+        UsbBluetooth.setProjectionActive(true)
         decoder.prepare(video.width, video.height, video.fps)
     }
 
@@ -823,6 +824,8 @@ class ConnectionController(context: Context) {
         current.runner.close()
         // 声音：执行器已经停了，不会再有音频回调。
         current.audio?.close()
+        // 投屏结束：dongle 的扫描模式按设置恢复（和 prepareDecoder 里的 true 配对）。
+        UsbBluetooth.setProjectionActive(false)
         current.mic.close()
         current.relayServer?.stop()
         // 2. 解码器：执行器已经停了，不会再有帧送进来。

@@ -56,9 +56,9 @@ class AudioLatencyTuningTest {
     }
 
     private fun queue(clock: FakeClock, target: Int = 300, start: Int = 100, step: Int = 1, startWindow: Long = 0) = AudioJitterQueue(
-        startFrames = start,
-        targetFrames = target,
-        maxFrames = 10_000,
+        start = start,
+        target = target,
+        max = 10_000,
         trimHoldMillis = 2_000,
         trimSpacingMillis = 200,
         trimStepFrames = step,

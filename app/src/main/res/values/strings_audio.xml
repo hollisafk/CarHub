@@ -8,6 +8,10 @@
     <string name="settings_audio_delay_min">最低</string>
     <string name="settings_audio_delay_plus">+%1$d ms</string>
     <string name="settings_audio_delay_hint">默认按最低缓冲放。声音比画面早时往上调：每档在最低缓冲之上多攒这么多，声音整体往后挪。下次连接生效。</string>
+    <string name="settings_audio_cushion">无线抗卡顿缓冲</string>
+    <string name="settings_audio_cushion_auto">自动（%1$d ms）</string>
+    <string name="settings_audio_cushion_off">不垫（0）</string>
+    <string name="settings_audio_cushion_hint">无线投屏时车机扫 WiFi、外置蓝牙跳频都会让数据晚到几百毫秒，声音缓冲薄了就会卡一下。这一档是在最低缓冲之上额外垫的厚度：自动档在 5GHz 且没插外置蓝牙时垫 300ms，2.4G 或外置蓝牙时垫 600ms。投屏时音乐最多垫 400ms（再厚会听出音画不同步），导航不封顶；连续放空还会再自动加厚。下次连接生效，投屏中也会自动加厚。</string>
     <string name="settings_audio_navigation_stream">导航声道</string>
     <string name="settings_audio_navigation_stream_hint">默认「自动」。导航和音乐音量连在一起时，选车机的导航声道号（编号同 DiPlay），点「试听」确认。</string>
     <string name="settings_audio_media_stream">音乐声道</string>

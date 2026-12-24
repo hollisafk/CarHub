@@ -1,7 +1,10 @@
 package io.github.gcbond.openhc.settings
 
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
 import androidx.core.content.edit
+import io.github.gcbond.openhc.common.BluetoothPrefs
 import io.github.gcbond.openhc.core.dmsdp.audio.AudioCodec
 import io.github.gcbond.openhc.core.dmsdp.audio.AudioTransport
 import io.github.gcbond.openhc.core.dmsdp.audio.MicProfile
@@ -20,7 +23,8 @@ import io.github.gcbond.openhc.platform.media.AudioTuning
  * 是给真机实验用的调试开关，平时保持默认。
  */
 class AudioPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** 把手机的声音放到车机上（向手机声明扬声器）。默认开。 */
     var enabled: Boolean
@@ -55,8 +59,35 @@ class AudioPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_LOW_LATENCY, true)
         set(value) = prefs.edit { putBoolean(KEY_LOW_LATENCY, value) }
 
-    /** 音乐（媒体那一路）放到车机的哪个声道：自动（默认）或 1～20 号，见 [AudioStreamChoice]。 */
-    var mediaStream: Int
+    /**
+     * 无线抗卡顿缓冲的档位：见 [CUSHION_CHOICES]，默认 [CUSHION_AUTO]（自动）。
+     *
+     * 投屏期间 WiFi 扫描、2.4G 与外置蓝牙抢空口，都会让数据「晚到」而不是「丢」；
+     * 缓冲薄了就会听见卡一下。这里给的毫秒数是在最低缓冲之上额外垫的厚度。
+     */
+    var cushionChoice: Int
+        get() = prefs.getInt(KEY_CUSHION, CUSHION_AUTO).takeIf { it in CUSHION_CHOICES } ?: CUSHION_AUTO
+        set(value) = prefs.edit { putInt(KEY_CUSHION, if (value in CUSHION_CHOICES) value else CUSHION_AUTO) }
+
+    /** 现在实际该垫多少毫秒：自动档按「是不是 5GHz」「有没有外置蓝牙」决定。 */
+    fun resolvedCushionMillis(): Int {
+        val choice = cushionChoice
+        if (choice != CUSHION_AUTO) return choice
+        return autoCushion(fiveGigahertz = isFiveGigahertz(), externalBluetooth = BluetoothPrefs.external(app))
+    }
+
+    /** 这台车机的 WiFi 是不是支持 5GHz（安卓 5.0 起才有这个接口，更老的按 2.4G 算）。 */
+    private fun isFiveGigahertz(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false
+        return try {
+            val wifi = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wifi?.is5GHzBandSupported == true
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    /** 音乐（媒体那一路）放到车机的哪个声道：自动（默认）或 1～20 号，见 [AudioStreamChoice]。 */    var mediaStream: Int
         get() = AudioStreamChoice.normalize(prefs.getInt(KEY_MEDIA_STREAM, AudioStreamChoice.AUTO))
         set(value) = prefs.edit { putInt(KEY_MEDIA_STREAM, AudioStreamChoice.normalize(value)) }
 
@@ -139,6 +170,21 @@ class AudioPreferences(context: Context) {
         /** 设置页给的「声音延后」档位（毫秒），0 是最低。 */
         val DELAY_CHOICES = listOf(0, 50, 100, 150, 200, 300)
 
+        /** 自动档：按车机的 WiFi 频段和外置蓝牙决定。 */
+        const val CUSHION_AUTO = -1
+
+        /** 设置页给的「无线抗卡顿缓冲」档位（毫秒），[CUSHION_AUTO] 是自动。 */
+        val CUSHION_CHOICES = listOf(CUSHION_AUTO, 0, 300, 600, 1000)
+
+        /**
+         * 自动档的取值规则：
+         * - 5GHz 且没插外置蓝牙：信道宽、扫描基本不落在投屏信道上，垫 300ms 就够；
+         * - 其余情况（2.4G 单频 / 外置蓝牙要跟 WiFi 分时）：垫 600ms，
+         *   这一档是实车最容易放空的组合，薄了必然听见「卡一下」。
+         */
+        fun autoCushion(fiveGigahertz: Boolean, externalBluetooth: Boolean): Int =
+            if (fiveGigahertz && !externalBluetooth) 300 else 600
+
         /** 记录的读改写在协议线程和界面线程上都会发生。 */
         private val LOCK = Any()
 
@@ -150,6 +196,7 @@ class AudioPreferences(context: Context) {
         private const val MAX_UDP_PHONES = 32
         private const val KEY_MULTI_BUS = "debug_multi_bus"
         private const val KEY_DELAY = "delay_millis"
+        private const val KEY_CUSHION = "wireless_cushion_millis"
         private const val KEY_LOW_LATENCY = "debug_low_latency"
         private const val KEY_MEDIA_STREAM = "media_stream"
         private const val KEY_NAVIGATION_STREAM = "navigation_stream"

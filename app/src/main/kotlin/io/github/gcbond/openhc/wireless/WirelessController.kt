@@ -1563,9 +1563,12 @@ class WirelessController(
             current.sink.target = it
             mutableDecoder.value = it
         }
-        // 有视频流了：让音频改用薄缓冲。视频解码到上屏只要 13ms，音频厚缓冲却要 1000ms，
-        // 差一秒就是音画不同步（实测安卓 9 车机播视频时很明显）。
+        // 有视频流了：让音频知道现在是投屏（音乐缓冲封顶 400ms，导航不封顶，都不再退回薄缓冲）。
+        // 同时开始保 WiFi 射频：投屏期间持高性能锁，避免 8.x 的射频周期休眠把数据晚到几百毫秒。
         current.audio?.onVideoActive(true)
+        WifiProjectionGuard.begin(app)
+        // 外置蓝牙 dongle 在投屏期间关掉 inquiry 扫描：它和 2.4G WiFi 抢同一段空口。
+        UsbBluetooth.setProjectionActive(true)
         decoder.prepare(video.width, video.height, video.fps)
     }
 
@@ -1619,6 +1622,9 @@ class WirelessController(
         current.runner.close()
         // 2. 声音、解码器：执行器已经停了，不会再有回调。
         current.audio?.close()
+        // 投屏结束：放开高性能 WiFi 锁、摘掉扫描监听（和 prepareDecoder 里的 begin 配对）。
+        WifiProjectionGuard.end(app)
+        UsbBluetooth.setProjectionActive(false)
         current.mic.close()
         current.relayServer?.stop()
         current.sink.target = null

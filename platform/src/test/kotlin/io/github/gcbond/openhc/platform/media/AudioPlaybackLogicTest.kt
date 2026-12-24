@@ -17,7 +17,7 @@ class AudioPlaybackLogicTest {
 
     @Test
     fun queueHoldsDataUntilTheStartThreshold() {
-        val queue = AudioJitterQueue(startFrames = 300, targetFrames = 500, maxFrames = 800)
+        val queue = AudioJitterQueue(start = 300, target = 500, max = 800)
         val first = chunk(100)
         queue.offer(first, 100)
         queue.offer(chunk(100), 100)
@@ -40,7 +40,7 @@ class AudioPlaybackLogicTest {
         // 以前丢到 targetFrames：视频突发堆进 3 秒，就从最旧丢掉 1.5 秒，听感是
         // 「声音没了、然后跳过一大段」。这些数据 TCP 一个字节都没丢，只是晚到，
         // 本来全能播；砍到上限只丢掉真正超出的那部分。
-        val queue = AudioJitterQueue(startFrames = 100, targetFrames = 400, maxFrames = 600)
+        val queue = AudioJitterQueue(start = 100, target = 400, max = 600)
         val chunks = (0 until 6).map { chunk(100) }
         for (c in chunks) assertEquals(0, queue.offer(c, 100))
         val dropped = queue.offer(chunk(100), 100)
@@ -52,7 +52,7 @@ class AudioPlaybackLogicTest {
 
     @Test
     fun oversizedChunkIsKeptEvenAboveTheLimit() {
-        val queue = AudioJitterQueue(startFrames = 10, targetFrames = 20, maxFrames = 30)
+        val queue = AudioJitterQueue(start = 10, target = 20, max = 30)
         assertEquals(0, queue.offer(chunk(50), 50), "只有一块时不丢")
         assertEquals(50, queue.offer(chunk(5), 5))
         assertEquals(5, queue.bufferedFrames)
@@ -60,7 +60,7 @@ class AudioPlaybackLogicTest {
 
     @Test
     fun starvationRefillsBeforePlayingAgain() {
-        val queue = AudioJitterQueue(startFrames = 200, targetFrames = 300, maxFrames = 400)
+        val queue = AudioJitterQueue(start = 200, target = 300, max = 400)
         queue.offer(chunk(200), 200)
         assertNotNull(queue.take(0))
         queue.onStarved()
@@ -77,7 +77,7 @@ class AudioPlaybackLogicTest {
 
     @Test
     fun takeWaitsForDataAndCloseWakesIt() {
-        val queue = AudioJitterQueue(startFrames = 1, targetFrames = 1, maxFrames = 2)
+        val queue = AudioJitterQueue(start = 1, target = 1, max = 2)
         val producer = Thread {
             Thread.sleep(50)
             queue.offer(chunk(1), 1)

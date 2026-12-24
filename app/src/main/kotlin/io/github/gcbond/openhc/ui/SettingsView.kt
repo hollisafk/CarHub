@@ -1497,6 +1497,25 @@ internal class SettingsView(context: Context) : ScrollView(context) {
             rebuild()
         }
 
+        // 无线抗卡顿缓冲：自动 / 0 / 300 / 600 / 1000ms。
+        val cushionChoices = AudioPreferences.CUSHION_CHOICES
+        val autoCushion = prefs.resolvedCushionMillis()
+        rows += choiceRow(
+            title = context.getString(R.string.settings_audio_cushion),
+            options = cushionChoices.map { choice ->
+                when (choice) {
+                    AudioPreferences.CUSHION_AUTO -> context.getString(R.string.settings_audio_cushion_auto, autoCushion)
+                    0 -> context.getString(R.string.settings_audio_cushion_off)
+                    else -> context.getString(R.string.settings_audio_delay_plus, choice)
+                }
+            },
+            selected = cushionChoices.indexOf(prefs.cushionChoice).coerceAtLeast(0),
+            description = context.getString(R.string.settings_audio_cushion_hint),
+        ) { index ->
+            prefs.cushionChoice = cushionChoices[index]
+            rebuild()
+        }
+
         // 导航声道、音乐声道（带试听）。
         rows += streamRow(
             title = context.getString(R.string.settings_audio_navigation_stream),
