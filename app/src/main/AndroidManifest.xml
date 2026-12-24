@@ -101,12 +101,13 @@
 
     <!--
         DiPlay Lite 的清单在 library 里也声明了 application 的 label/icon/theme，
-        合并时以本应用的为准；MergedApp 同时初始化两套接收端。
+        合并时以本应用的为准；MergedApp 同时初始化三套接收端（HiCar / CarPlay / CarLink）。
     -->
     <application
         android:name=".MergedApp"
-        tools:replace="android:label,android:icon,android:theme,android:allowBackup"
+        tools:replace="android:label,android:icon,android:theme,android:allowBackup,android:usesCleartextTraffic"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"

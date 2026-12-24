@@ -102,7 +102,7 @@ class HubActivity : Activity() {
             text = if (showingSettings) {
                 "两个接收端共用的选项"
             } else {
-                "HiCar + CarPlay · 任选一个开始"
+                "HiCar + CarPlay + CarLink · 任选一个开始"
             }
             setTextColor(Brand.Sub)
             textSize = 12f
@@ -160,13 +160,32 @@ class HubActivity : Activity() {
                 ) {
                     startActivity(Intent(this@HubActivity, CarPlayMainActivity::class.java))
                 })
+
+                // CarLink 只做无线（BLE + Wi-Fi P2P），用到 API 21/22 的能力，
+                // 安卓 4.1/4.2 车机上装了也跑不起来，所以低版本直接不给入口。
+                if (android.os.Build.VERSION.SDK_INT >= 22) {
+                    addView(entry(
+                        badge = "L",
+                        badgeColor = Brand.Warn,
+                        title = "CarLink",
+                        desc = "领克 / 吉利手机互联 · 只走无线（蓝牙 + Wi-Fi 直连）",
+                        tag = "CarLink",
+                    ) {
+                        startActivity(Intent().apply {
+                            setClassName(
+                                this@HubActivity,
+                                "com.lynkco.carlink.ui.MainActivity",
+                            )
+                        })
+                    })
+                }
             }
             root.addView(entries, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ))
 
             root.addView(TextView(this).apply {
-                text = "两个接收端只开一个：同时开会抢 USB 口和热点。进去以后顶栏「‹ 首页」随时回来。"
+                text = "三个接收端只开一个：同时开会抢 USB 口、蓝牙和热点。进去以后顶栏「‹ 首页」随时回来。"
                 setTextColor(Brand.Sub)
                 textSize = 12f
                 setPadding(0, dp(12), 0, 0)

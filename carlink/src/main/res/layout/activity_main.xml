@@ -1,0 +1,1396 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/oem_window_bg">
+
+    <!-- ==================== LAYER 1: CONSUMER MINIMAL HOME SCREEN ==================== -->
+    <LinearLayout
+        android:id="@+id/homeContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/ui_page_pad_h"
+        android:paddingEnd="@dimen/ui_page_pad_h"
+        android:paddingTop="@dimen/ui_page_pad_v"
+        android:paddingBottom="@dimen/ui_page_pad_v">
+
+        <!-- Minimal Top Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/ui_header_h"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnBackHome"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_oem_btn_secondary"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="‹ 首页"
+                android:textColor="@color/oem_text_main"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_oem_btn_primary"
+                android:gravity="center"
+                android:text="L"
+                android:textColor="@color/oem_accent_on"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="CarLink"
+                    android:textColor="@color/oem_text_main"
+                    android:textSize="@dimen/ui_section_title"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCarName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="领克手机互联"
+                    android:textColor="@color/oem_text_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvPhaseBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="18dp"
+                android:background="@drawable/bg_oem_pill"
+                android:paddingStart="14dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="6dp"
+                android:text="等待手机连接"
+                android:textColor="@color/oem_info"
+                android:textSize="@dimen/ui_body_text"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnToggleDayNight"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_oem_btn_secondary"
+                android:minWidth="0dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="日/夜"
+                android:textAllCaps="false"
+                android:textColor="@color/oem_btn_secondary_text"
+                android:textSize="@dimen/ui_body_text" />
+
+            <Button
+                android:id="@+id/btnOpenSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_oem_btn_secondary"
+                android:minWidth="0dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="⚙ 设置"
+                android:textAllCaps="false"
+                android:textColor="@color/oem_btn_secondary_text"
+                android:textSize="@dimen/ui_body_text"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Main 2-Column Consumer Hero -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="14dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <!-- Left Card (60%): Pairing Code & Primary CTA -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="@dimen/ui_card_gap"
+                android:layout_weight="6"
+                android:background="@drawable/bg_oem_card"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:padding="@dimen/ui_card_pad">
+
+                <TextView
+                    android:id="@+id/tvHeroTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="无线连接您的手机"
+                    android:textColor="@color/oem_text_main"
+                    android:textSize="@dimen/ui_hero_title"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStatusDetail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="打开手机「智慧车联 / CarWith / Car+」，搜索领克并输入下方配对码"
+                    android:textColor="@color/oem_text_muted"
+                    android:textSize="@dimen/ui_hero_sub" />
+
+                <!-- 6-Digit PIN Card Box -->
+                <LinearLayout
+                    android:id="@+id/pinBoxContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/bg_oem_card_inner"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="18dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
+
+                    <TextView
+                        android:id="@+id/tvPin0"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:layout_marginEnd="@dimen/ui_pin_gap"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPin1"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:layout_marginEnd="@dimen/ui_pin_gap"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPin2"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:layout_marginEnd="@dimen/ui_pin_gap"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPin3"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:layout_marginEnd="@dimen/ui_pin_gap"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPin4"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:layout_marginEnd="@dimen/ui_pin_gap"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPin5"
+                        android:layout_width="@dimen/ui_pin_box_w"
+                        android:layout_height="@dimen/ui_pin_box_h"
+                        android:background="@drawable/bg_pin_digit"
+                        android:gravity="center"
+                        android:text="-"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_pin_text"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Step Guide -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="① 开启手机蓝牙与 Wi-Fi   ·   ② 选择 Lynk&amp;Co 820A   ·   ③ 输入配对码自动投屏"
+                    android:textColor="@color/oem_text_sub"
+                    android:textSize="@dimen/ui_body_text" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <!-- Primary & Secondary Action Buttons -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnOpenProjection"
+                        android:layout_width="0dp"
+                        android:layout_height="@dimen/ui_btn_h"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="2"
+                        android:background="@drawable/bg_oem_btn_primary"
+                        android:text="进入投屏"
+                        android:textAllCaps="false"
+                        android:textColor="@color/oem_accent_on"
+                        android:textSize="@dimen/ui_btn_text"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnRefreshPin"
+                        android:layout_width="0dp"
+                        android:layout_height="@dimen/ui_btn_h"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1.1"
+                        android:background="@drawable/bg_oem_btn_secondary"
+                        android:text="刷新配对码"
+                        android:textAllCaps="false"
+                        android:textColor="@color/oem_btn_secondary_text"
+                        android:textSize="@dimen/ui_body_text" />
+
+                    <Button
+                        android:id="@+id/btnDisconnect"
+                        android:layout_width="0dp"
+                        android:layout_height="@dimen/ui_btn_h"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_oem_btn_danger"
+                        android:text="断开连接"
+                        android:textAllCaps="false"
+                        android:textColor="@color/oem_danger"
+                        android:textSize="@dimen/ui_body_text" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="已配对手机上车后将自动无感回连 · 边缘滑动可临时呼出系统栏"
+                    android:textColor="@color/oem_text_hint"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Right Card (40%): Visual Link Summary + Brands + Active Mode -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="4"
+                android:background="@drawable/bg_oem_card"
+                android:orientation="vertical"
+                android:padding="@dimen/ui_card_pad">
+
+                <!-- Wireless Car-Phone Visual Summary -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_oem_card_inner"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvWirelessBandBadge"
+                            android:layout_width="56dp"
+                            android:layout_height="84dp"
+                            android:background="@drawable/bg_pin_digit"
+                            android:gravity="center"
+                            android:text="5G"
+                            android:textColor="@color/oem_accent"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="14dp"
+                            android:text=")))"
+                            android:textColor="@color/oem_info"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="112dp"
+                            android:layout_height="68dp"
+                            android:background="@drawable/bg_pin_digit"
+                            android:gravity="center"
+                            android:text="中控 + 仪表"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVideoTarget"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="ICCOA 2.0 双屏无线互联"
+                        android:textColor="@color/oem_text_sub"
+                        android:textSize="@dimen/ui_body_text" />
+                </LinearLayout>
+
+                <!-- Brand Badges -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="支持手机品牌"
+                    android:textColor="@color/oem_text_muted"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="vivo Jovi"
+                            android:textColor="@color/oem_info"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="双屏直投"
+                            android:textColor="@color/oem_text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="小米 CarWith"
+                            android:textColor="@color/oem_warn"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="高清投屏"
+                            android:textColor="@color/oem_text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="OPPO Car+"
+                            android:textColor="@color/oem_success"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="车联通道"
+                            android:textColor="@color/oem_text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Clickable Mode Summary Card -> opens Settings -->
+                <LinearLayout
+                    android:id="@+id/modeSummaryCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_oem_card_inner"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:id="@+id/tvModeSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="当前互联模式：融合桌面 + 仪表独立高德"
+                        android:textColor="@color/oem_text_main"
+                        android:textSize="@dimen/ui_body_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="导航自动投射仪表 · 点击此处或右上角「设置」调整高级选项"
+                        android:textColor="@color/oem_text_muted"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ==================== LAYER 2: HIDDEN SETTINGS & DIAGNOSTICS PAGE ==================== -->
+    <LinearLayout
+        android:id="@+id/settingsContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/oem_window_bg"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/ui_page_pad_h"
+        android:paddingEnd="@dimen/ui_page_pad_h"
+        android:paddingTop="@dimen/ui_page_pad_v"
+        android:paddingBottom="@dimen/ui_page_pad_v"
+        android:visibility="gone">
+
+        <!-- Settings Top Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/ui_header_h"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCloseSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_oem_btn_secondary"
+                android:minWidth="0dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="← 返回"
+                android:textAllCaps="false"
+                android:textColor="@color/oem_btn_secondary_text"
+                android:textSize="@dimen/ui_body_text"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="18dp"
+                android:text="CarLink 设置与诊断"
+                android:textColor="@color/oem_text_main"
+                android:textSize="@dimen/ui_section_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="布局方案、无线通道、仪表标定与运行诊断均收纳于此"
+                android:textColor="@color/oem_text_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Sidebar + Content Area -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <!-- Left Sidebar Navigation -->
+            <LinearLayout
+                android:layout_width="@dimen/ui_sidebar_w"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="@dimen/ui_card_gap"
+                android:background="@drawable/bg_oem_card"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <Button
+                    android:id="@+id/tabBtnConnect"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_oem_btn_primary"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:text="连接与布局"
+                    android:textAllCaps="false"
+                    android:textColor="@color/oem_accent_on"
+                    android:textSize="@dimen/ui_body_text"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/tabBtnCluster"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_oem_btn_secondary"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:text="仪表副屏（已裁剪）"
+                    android:visibility="gone"
+                    android:textAllCaps="false"
+                    android:textColor="@color/oem_text_sub"
+                    android:textSize="@dimen/ui_body_text" />
+
+                <Button
+                    android:id="@+id/tabBtnDiag"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_oem_btn_secondary"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:text="运行诊断"
+                    android:textAllCaps="false"
+                    android:textColor="@color/oem_text_sub"
+                    android:textSize="@dimen/ui_body_text" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:id="@+id/tvSidebarVersion"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="Android 5.1 Legacy"
+                    android:textColor="@color/oem_text_hint"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Right Content Container -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_oem_card"
+                android:padding="@dimen/ui_card_pad">
+
+                <!-- ===== TAB 0: 连接与布局 ===== -->
+                <ScrollView
+                    android:id="@+id/pageConnect"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="双流布局方案（vivo 2.0 / 领克多屏协同）"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="@dimen/ui_section_title"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/rgVivoDesktopMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rbVivoLauncherCard"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_oem_card_inner"
+                                android:padding="12dp"
+                                android:text="方案 2：车载桌面 + 仪表导航卡\n中控智能桌面，副屏 TBT 卡片"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <RadioButton
+                                android:id="@+id/rbVivoFusionMap"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_oem_card_inner"
+                                android:padding="12dp"
+                                android:text="方案 3：融合桌面 + 仪表独立高德\n中控独立应用/镜像，副屏 3D 地图"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+                        </RadioGroup>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="无线热点、帧率与车机命名"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="@dimen/ui_section_title"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_oem_card_inner"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <RadioGroup
+                                android:id="@+id/rgWirelessMode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rbModeSoftAp"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="仅热点（推荐）"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <RadioButton
+                                    android:id="@+id/rbModeBoth"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="热点 + P2P"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <RadioButton
+                                    android:id="@+id/rbModeP2p"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="仅 P2P"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+                            </RadioGroup>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="主屏帧率："
+                                    android:textColor="@color/oem_text_sub"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <RadioGroup
+                                    android:id="@+id/rgPrimaryFps"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <RadioButton
+                                        android:id="@+id/rbFps60"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="16dp"
+                                        android:text="60 FPS · 流畅（默认）"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+
+                                    <RadioButton
+                                        android:id="@+id/rbFps30"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="30 FPS · 省带宽防花屏"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+                                </RadioGroup>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="信道："
+                                    android:textColor="@color/oem_text_sub"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <RadioGroup
+                                    android:id="@+id/rgChannel24g"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <RadioButton
+                                        android:id="@+id/rbCh149"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="8dp"
+                                        android:text="5G★"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+
+                                    <RadioButton
+                                        android:id="@+id/rbCh1"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="8dp"
+                                        android:text="1"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+
+                                    <RadioButton
+                                        android:id="@+id/rbCh6"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="8dp"
+                                        android:text="6"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+
+                                    <RadioButton
+                                        android:id="@+id/rbCh11"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="14dp"
+                                        android:text="11"
+                                        android:textColor="@color/oem_text_main"
+                                        android:textSize="@dimen/ui_body_text" />
+                                </RadioGroup>
+
+                                <EditText
+                                    android:id="@+id/etCarName"
+                                    android:layout_width="0dp"
+                                    android:layout_height="40dp"
+                                    android:layout_marginEnd="10dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_pin_digit"
+                                    android:hint="车机名称"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:singleLine="true"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textColorHint="@color/oem_text_hint"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <Button
+                                    android:id="@+id/btnSaveName"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="40dp"
+                                    android:background="@drawable/bg_oem_btn_primary"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="18dp"
+                                    android:paddingEnd="18dp"
+                                    android:text="保存"
+                                    android:textAllCaps="false"
+                                    android:textColor="@color/oem_accent_on"
+                                    android:textSize="@dimen/ui_body_text" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="显示与通用选项"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="@dimen/ui_section_title"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_oem_card_inner"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <Switch
+                                android:id="@+id/swImmersiveFullscreen"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:text="全屏沉浸（隐藏顶部状态栏与底部 Dock 栏）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <Switch
+                                android:id="@+id/swAutoStartOnBoot"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:text="开机自动启动（车机通电自动拉起互联服务）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <Switch
+                                android:id="@+id/swCompat10"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:text="小米 / OPPO 兼容模式（1.5 广播，默认关闭走 vivo 2.0 双流）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </ScrollView>
+
+                <!-- ===== TAB 1: 仪表副屏 ===== -->
+                <ScrollView
+                    android:id="@+id/pageCluster"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="仪表副屏联动与视口标定"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_section_title"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvClusterDisplay"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_oem_pill"
+                                android:paddingStart="12dp"
+                                android:paddingTop="5dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="5dp"
+                                android:text="副屏状态：未检测到"
+                                android:textColor="@color/oem_info"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_oem_card_inner"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <Switch
+                                android:id="@+id/swAutoMapCluster"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="4dp"
+                                android:paddingBottom="4dp"
+                                android:text="导航开始自动投仪表，结束导航自动恢复原车仪表"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <Switch
+                                android:id="@+id/swAmapCompat"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="4dp"
+                                android:paddingBottom="4dp"
+                                android:text="发送领克高德首帧兼容广播（提升 DIM 切屏稳定性）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <RadioGroup
+                                android:id="@+id/rgClusterMode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rbClusterVideo"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="地图画面直投仪表（3D 地图）"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <RadioButton
+                                    android:id="@+id/rbClusterCard"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="双屏协同（TBT 导航卡）"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+                            </RadioGroup>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="仪表投屏主题风格（实时生效，严格避让原车 A–H 区）"
+                                android:textColor="@color/oem_text_sub"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <RadioGroup
+                                android:id="@+id/rgClusterTheme"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rbThemeFighter"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="战斗机 HUD"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="12sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbThemeZen"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="极简全景"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="12sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbThemeCyber"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="赛博机甲"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="12sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbThemeGtDial"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="超跑圆表"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="12sp" />
+                            </RadioGroup>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_oem_card_inner"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="方案 3 仪表地图视口微调（实时生效）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="画面缩放倍率（80% – 220%）"
+                                    android:textColor="@color/oem_text_sub"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvClusterZoomVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="116%"
+                                    android:textColor="@color/oem_info"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <SeekBar
+                                android:id="@+id/sbClusterZoom"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:max="140" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="水平位置偏移 X（保护左侧 D/E/F 智驾区）"
+                                    android:textColor="@color/oem_text_sub"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvClusterOffsetXVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="+40 px"
+                                    android:textColor="@color/oem_info"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <SeekBar
+                                android:id="@+id/sbClusterOffsetX"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:max="900" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="垂直位置偏移 Y（避让顶部 A/B 转速条）"
+                                    android:textColor="@color/oem_text_sub"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvClusterOffsetYVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="+20 px"
+                                    android:textColor="@color/oem_info"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <SeekBar
+                                android:id="@+id/sbClusterOffsetY"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:max="600" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <Switch
+                                    android:id="@+id/swClusterVignette"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="非对称四向羽化暗角"
+                                    android:textColor="@color/oem_text_main"
+                                    android:textSize="@dimen/ui_body_text" />
+
+                                <Button
+                                    android:id="@+id/btnResetClusterViewport"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="38dp"
+                                    android:background="@drawable/bg_oem_btn_secondary"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="16dp"
+                                    android:paddingEnd="16dp"
+                                    android:text="恢复默认"
+                                    android:textAllCaps="false"
+                                    android:textColor="@color/oem_btn_secondary_text"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btnToggleCluster"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginEnd="10dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_oem_btn_primary"
+                                android:text="开启仪表投地图"
+                                android:textAllCaps="false"
+                                android:textColor="@color/oem_accent_on"
+                                android:textSize="@dimen/ui_body_text"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/btnResetDim"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_oem_btn_danger"
+                                android:text="强制退出仪表投屏（重置 DIM）"
+                                android:textAllCaps="false"
+                                android:textColor="@color/oem_danger"
+                                android:textSize="@dimen/ui_body_text" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </ScrollView>
+
+                <!-- ===== TAB 2: 运行诊断 ===== -->
+                <LinearLayout
+                    android:id="@+id/pageDiag"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="运行诊断与实时日志"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="@dimen/ui_section_title"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnTestNavi"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/bg_oem_btn_secondary"
+                            android:minWidth="0dp"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:text="模拟导航测试"
+                            android:textAllCaps="false"
+                            android:textColor="@color/oem_info"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnExportDiag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/bg_oem_btn_secondary"
+                            android:minWidth="0dp"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:text="导出诊断包"
+                            android:textAllCaps="false"
+                            android:textColor="@color/oem_btn_secondary_text"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnClearLogs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:background="@drawable/bg_oem_btn_danger"
+                            android:minWidth="0dp"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:text="清空日志"
+                            android:textAllCaps="false"
+                            android:textColor="@color/oem_danger"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- Status Summary Row -->
+                    <TextView
+                        android:id="@+id/tvDiagSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:padding="10dp"
+                        android:text="BLE / Wi-Fi / P2P 状态就绪"
+                        android:textColor="@color/oem_text_sub"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="无线连接诊断"
+                            android:textColor="@color/oem_text_main"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnRefreshWirelessDiag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:background="@drawable/bg_oem_btn_secondary"
+                            android:minWidth="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="刷新"
+                            android:textAllCaps="false"
+                            android:textColor="@color/oem_btn_secondary_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ScrollView
+                        android:id="@+id/wirelessDiagScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="168dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:padding="10dp">
+
+                        <TextView
+                            android:id="@+id/tvWirelessDiag"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="点击“刷新”查看 BLE、Wi-Fi/P2P、IP 与 H.264 解码能力。"
+                            android:textColor="@color/oem_text_sub"
+                            android:textSize="10.5sp" />
+                    </ScrollView>
+
+                    <!-- Live Log Terminal -->
+                    <ScrollView
+                        android:id="@+id/logScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginTop="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_oem_card_inner"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:id="@+id/tvLogs"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/oem_text_sub"
+                            android:textSize="11sp" />
+                    </ScrollView>
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

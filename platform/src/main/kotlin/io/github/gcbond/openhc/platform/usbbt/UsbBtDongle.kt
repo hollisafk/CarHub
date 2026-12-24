@@ -11,6 +11,8 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 /**
  * 一个能当「外置蓝牙」用的 USB dongle：一条 class `0xE0`/subclass `0x01`/protocol `0x01` 的接口，
@@ -180,6 +182,10 @@ object UsbBtPermission {
         val pending = PendingIntent.getBroadcast(app, 0, intent, flags)
         try {
             manager.requestPermission(device, pending)
+            // 合并包里 CarPlay 的 dongle 栈也会请求同一个设备的权限，而 requestPermission 的
+            // 回执只会回给「最后一次注册」的 PendingIntent —— 本侧的广播可能永远不来。
+            // 权限是按应用授予的，所以补一条轮询兜底：拿到就当作成功，别让上层卡在等回调。
+            startGrantWatchdog(app, device, done, onResult)
         } catch (e: RuntimeException) {
             if (done.compareAndSet(false, true)) {
                 try {
@@ -190,4 +196,34 @@ object UsbBtPermission {
             }
         }
     }
+
+    /** 轮询 [UsbBtPermission.has]，兜住「权限广播被另一条 dongle 栈顶掉」的情况。 */
+    private fun startGrantWatchdog(
+        app: Context,
+        device: UsbDevice,
+        done: java.util.concurrent.atomic.AtomicBoolean,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val watchdog = Thread({
+            val deadline = System.currentTimeMillis() + PERMISSION_GRANT_WATCH_MS
+            while (System.currentTimeMillis() < deadline) {
+                if (has(app, device)) {
+                    if (done.compareAndSet(false, true)) {
+                        Handler(Looper.getMainLooper()).post { onResult(true) }
+                    }
+                    return@Thread
+                }
+                try {
+                    Thread.sleep(250L)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }, "usbbt-perm-watch")
+        watchdog.isDaemon = true
+        watchdog.start()
+    }
+
+    /** 权限兜底轮询的总时长：和弹窗给人的反应时间对齐。 */
+    private const val PERMISSION_GRANT_WATCH_MS = 60_000L
 }

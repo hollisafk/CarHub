@@ -12,6 +12,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.util.Log
+import io.github.gcbond.openhc.common.UsbPermissionGate
 
 internal object UsbBtSession {
     const val TAG = "DiPlayUsbBt"
@@ -68,7 +69,15 @@ internal object UsbBtSession {
 
     fun awaitPermission(context: Context, device: UsbDevice, timeoutMillis: Long): Boolean {
         val app = context.applicationContext
+        if (hasPermission(app, device)) return true
         val usb = manager(app) ?: return false
+        // 合并包里 HiCar 的 dongle 栈可能正在请求同一个设备的权限（回执只会给最后一个
+        // PendingIntent），这时不抢，等它把权限拿下来再继续。
+        if (!UsbPermissionGate.enter(UsbPermissionGate.CARPLAY, device)) {
+            if (UsbPermissionGate.awaitShared(app, device, timeoutMillis)) return true
+            if (!UsbPermissionGate.enter(UsbPermissionGate.CARPLAY, device)) return hasPermission(app, device)
+        }
+        try {
         val latch = java.util.concurrent.CountDownLatch(1)
         var granted = false
         val receiver = object : BroadcastReceiver() {
@@ -109,22 +118,35 @@ internal object UsbBtSession {
         )
         usb.requestPermission(device, pi)
         Log.i(TAG, "usb permission requested for ${deviceLabel(device)} (await ${timeoutMillis}ms)")
-        val done = try {
-            latch.await(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            false
-        }
-        if (!done) {
-            Log.w(TAG, "usb permission wait timeout (${timeoutMillis}ms) — ROM 未弹窗或用户未响应")
-            try {
-                app.unregisterReceiver(receiver)
-            } catch (_: Throwable) {
+        // 权限是「整个应用」共享的：HiCar 侧（app/.../usb/UsbBtPermission）也在请求同一个
+        // dongle，requestPermission 的回执只会回给最后注册的那个 PendingIntent，
+        // 本侧的广播可能永远等不到。所以不能死等广播，边等边复查 hasPermission。
+        var done = false
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            val slice = (deadline - System.currentTimeMillis()).coerceIn(1L, 250L)
+            done = try {
+                latch.await(slice, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
             }
-            return false
+            if (done) break
+            if (hasPermission(app, device)) break
+        }
+        try {
+            app.unregisterReceiver(receiver)
+        } catch (_: Throwable) {
         }
 
-        val ok = granted && hasPermission(app, device)
-        Log.i(TAG, "usb permission final ok=$ok (granted=$granted, hasPermission=${hasPermission(app, device)})")
+        val ok = hasPermission(app, device)
+        Log.i(TAG, "usb permission final ok=$ok (broadcast=$granted)")
+        if (!ok) {
+            Log.w(TAG, "usb permission 未获得（${deviceLabel(device)}）— ROM 未弹窗、用户未授权，或设备已被拔")
+        }
         return ok
+        } finally {
+            UsbPermissionGate.leave(UsbPermissionGate.CARPLAY, device)
+        }
     }
 }

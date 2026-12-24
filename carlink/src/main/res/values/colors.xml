@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Day Mode (High Contrast WCAG AAA Daylight Palette) -->
+    <color name="oem_window_bg">#E2E8F0</color>
+    <color name="oem_card_bg">#FFFFFF</color>
+    <color name="oem_card_inner_bg">#F8FAFC</color>
+    <color name="oem_card_border">#CBD5E1</color>
+    <color name="oem_divider">#E2E8F0</color>
+
+    <!-- Typography -->
+    <color name="oem_text_main">#0F172A</color>
+    <color name="oem_text_sub">#334155</color>
+    <color name="oem_text_muted">#475569</color>
+    <color name="oem_text_hint">#64748B</color>
+
+    <!-- Brand Accents -->
+    <color name="oem_accent">#007A6C</color>
+    <color name="oem_accent_soft">#E6F7F5</color>
+    <color name="oem_accent_border">#8CE1D6</color>
+    <color name="oem_accent_on">#FFFFFF</color>
+
+    <!-- Status Colors -->
+    <color name="oem_success">#059669</color>
+    <color name="oem_info">#0284C7</color>
+    <color name="oem_info_soft">#E0F2FE</color>
+    <color name="oem_info_border">#BAE6FD</color>
+
+    <color name="oem_warn">#D97706</color>
+    <color name="oem_warning">#D97706</color>
+    <color name="oem_warn_soft">#FEF3C7</color>
+
+    <color name="oem_danger">#DC2626</color>
+    <color name="oem_error">#DC2626</color>
+    <color name="oem_danger_soft">#FEF2F2</color>
+    <color name="oem_danger_border">#FECACA</color>
+
+    <!-- Button Surfaces -->
+    <color name="oem_btn_secondary_bg">#F1F5F9</color>
+    <color name="oem_btn_secondary_border">#CBD5E1</color>
+    <color name="oem_btn_secondary_text">#0F172A</color>
+
+    <!-- Floating Dock -->
+    <color name="oem_dock_bg">#F2FFFFFF</color>
+    <color name="oem_dock_border">#CBD5E1</color>
+</resources>

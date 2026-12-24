@@ -17,6 +17,11 @@ class MergedApp : OpenHcApp() {
         seedSharedBluetoothSource()
         registerUsbDongleLease()
         LiteRuntime.initialize(this)
+        // 第三套接收端 CarLink（领克/吉利，只做无线）。它原来有自己的 Application，
+        // 合进来以后统一由这里装配。它用到 API 21/22 的 BLE、P2P 能力，安卓 4.1/4.2 上不装。
+        if (android.os.Build.VERSION.SDK_INT >= 22) {
+            com.lynkco.carlink.LynkcoCarLinkApp.install(this)
+        }
     }
 
     /**

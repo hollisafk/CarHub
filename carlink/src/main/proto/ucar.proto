@@ -1,0 +1,1195 @@
+syntax = 'proto3';
+
+option java_package = "com.vivo.ucar.databus.proto";
+option java_outer_classname = "UCarProto";
+
+// =====================Sensor Start====================
+
+message Gps {
+  double altitude = 1;
+  double latitude = 2;
+  double longitude = 3;
+  uint32 antenna_state = 4;
+  uint32 pdop = 5;
+  uint32 speed = 6;
+  uint32 heading = 7;
+  uint32 sats_used = 8;
+  uint32 sats_visible = 9;
+  uint64 timestamp = 10;
+  string raw_info = 11;
+}
+
+message Lights {
+  bool low_beam_on = 1;
+  bool high_beam_on = 2;
+  bool clearance_lamp_on = 3;
+  bool backup_lamp_on = 4;
+  bool stop_lamp_on = 5;
+}
+
+message GyroScope {
+  enum GyroType {
+    GYRO_UNKNOWN = 0;
+    GYRO_SINGLE = 1;
+    GYRO_THREE = 2;
+  }
+
+  int32 gyro_type = 1;
+  double legyro_x = 2;
+  double legyro_y = 3;
+  double legyro_z = 4;
+  uint64 timestamp = 5;
+}
+
+message Acceleration {
+  double acc_x = 1;
+  double acc_y = 2;
+  double acc_z = 3;
+  uint64 timestamp = 4;
+}
+
+message Oil {
+  uint32 max_fuel = 1;//0.1L
+  uint32 current_fuel = 2;
+  optional bool is_low_fuel = 3;
+}
+
+message Battery {
+  uint32 max_power = 1; //0.1kwH
+  uint32 current_power = 2;
+  bool is_low_power = 3;
+}
+
+message GearInfo {
+  enum GearState {
+    GEAR_UNKNOWN = 0;
+    GEAR_PARK = 1;
+    GEAR_DRIVE = 2;
+    GEAR_REVERSE = 3;
+    GEAR_NEUTRAL = 4;
+  }
+
+  GearState gear = 1;
+  uint32 speed = 2;
+}
+
+message LightSensorInfo {
+  double max_lux = 1;
+  double min_lux = 2;
+  double current_lux = 3;
+}
+
+message SensorIndex {
+  Gps gps = 1;
+  Lights lights = 2;
+  GyroScope gyro_scope = 3;
+  Acceleration acceleration = 4;
+  Oil oil = 5;
+  GearInfo gear_info = 6;
+  LightSensorInfo light_sensor_info = 7;
+  Battery battery = 8;
+}
+
+// ===================Control Start====================
+message Heartbeat {
+  uint64 timestamp = 1;
+}
+
+// for port
+message GetPortRequest {
+  enum ServerType {
+    UNKNOWN = 0;
+    SENSOR = 1;
+    AUDIO = 2;
+    UIBC = 3;
+  }
+  ServerType type = 1;
+}
+
+message GetPortResponse {
+  enum Result {
+    UNKNOWN = 0;
+    SUCCESS = 1;
+    FAILURE = 2;
+  }
+
+  Result result = 1;
+  int32 port = 2;
+}
+
+message NotifyCarToForeground {
+  uint64 timestamp = 1;
+  optional int32 castChannelId = 2;
+}
+
+message NotifyCarToBackground {
+  uint64 timestamp = 1;
+  optional int32 castChannelId = 2;
+}
+
+message PauseCast{
+  uint64 timestamp = 1;
+  optional int32 castChannelId = 2;
+}
+
+message NotifyMicrophoneState {
+  bool state = 1;
+  SampleRate sample_rate = 2;
+  ChannelMask channel_mask = 3;
+  EncodingFormat encoding_format = 4;
+}
+
+enum ChannelMask {
+  UNKNOWN_CHANNEL = 0;
+  CHANNEL_MONO = 1;
+  CHANNEL_STEREO = 2;
+  CHANNEL_OUT_5POINT1 = 3;
+  CHANNEL_OUT_7POINT1POINT4 = 4;
+}
+
+enum EncodingFormat {
+  UNKNOWN_FORMAT = 0;
+  ENCODING_PCM_8BIT = 1;
+  ENCODING_PCM_16BIT = 2;
+  ENCODING_PCM_24BIT_PACKED = 3;
+  ENCODING_PCM_32BIT = 4;
+  ENCODING_PCM_FLOAT = 5;
+}
+
+enum SampleRate {
+  UNKNOWN_RATE = 0;
+  SAMPLE_RATE_8000 = 8000;
+  SAMPLE_RATE_11025 = 11025;
+  SAMPLE_RATE_12000 = 12000;
+  SAMPLE_RATE_16000 = 16000;
+  SAMPLE_RATE_22050 = 22050;
+  SAMPLE_RATE_24000 = 24000;
+  SAMPLE_RATE_32000 = 32000;
+  SAMPLE_RATE_44100 = 44100;
+  SAMPLE_RATE_48000 = 48000;
+  SAMPLE_RATE_96000 = 96000;
+  SAMPLE_RATE_192000 = 192000;
+}
+
+enum LensFacing {
+  LENS_FACING_FRONT = 0;
+  LENS_FACING_BACK = 1;
+  LENS_FACING_EXTERNAL = 2;
+}
+
+enum Orientation {
+  ORIENTATION_0 = 0;
+  ORIENTATION_90 = 90;
+  ORIENTATION_180 = 180;
+  ORIENTATION_270 = 270;
+}
+
+enum CameraAction {
+  CAMERA_ACTION_OPEN = 0;
+  CAMERA_ACTION_CAPTURE = 1;
+  CAMERA_ACTION_CLOSE = 2;
+}
+
+enum VideoType {
+  VIDEO_UNDEFINED = 0;
+  VIDEO_CAST = 1;
+  VIDEO_COMMUNICATION = 2;
+  VIDEO_CAMERA_PREVIEW = 3;
+  VIDEO_CAMERA_PICTURE = 4;
+}
+
+message PictureSize {
+  int32 width = 1;
+  int32 height = 2;
+}
+
+message FpsRange {
+  int32 min = 1;
+  int32 max = 2;
+}
+
+message NotifyAddCamera {
+  string camera_id = 1;
+  string name = 2;
+  LensFacing lens_facing = 3;
+  Orientation orientation = 4;
+  repeated PictureSize supported_sizes = 5;
+  repeated FpsRange fps_ranges = 6;
+  PictureSize max_size = 7;
+}
+
+message NotifyRemoveCamera {
+  repeated string ids = 1;
+}
+
+message SetCameraState {
+  string camera_id = 1;
+  FpsRange fps_range = 2;
+  CameraAction action = 3;
+  PictureSize picture_size = 4;
+}
+
+message NotifyCameraStateChanged {
+  enum State {
+    OPENED = 0;
+    CLOSED = 1;
+    ERROR = 2;
+    PREEMPTED = 3;
+    NO_PERMISSION = 4;
+    BUSY = 5;
+  }
+
+  string camera_id = 1;
+  State state = 2;
+}
+
+message NotifyMirrorState {
+  // Phone should notify current mirror state to car!
+  enum MirrorState {
+    STATE_STOP_MIRROR = 0;
+    STATE_DISCONNECT_LINK = 1;
+    STATE_GO_TO_DESKTOP = 2;
+    STATE_BACK_TO_FOREGROUND = 3;
+  }
+  MirrorState mirror_state = 1;
+}
+
+
+message NotifyAudioPlayerState {
+  enum AudioPlayerState {
+    START_PLAYER = 0;
+    STOP_PLAYER = 1;
+    PAUSE_PLAYER = 2;
+    RESUME_PLAYER = 3;
+  }
+
+  AudioType type = 1;
+  AudioPlayerState state = 2;
+  SampleRate sample_rate = 3;
+  ChannelMask channel_mask = 4;
+  EncodingFormat encoding_format = 5;
+  optional string mime_type = 6;
+}
+
+enum AudioType {
+  UNDEFINED = 0;
+  STREAM_IP_CALL = 1;
+  STREAM_MODEM_CALL = 2;
+  STREAM_AI_ASSISTANT = 3;
+  STREAM_RING = 4;
+  STREAM_NOTIFICATION = 5;
+  STREAM_TTS = 6;
+  STREAM_SYSTEM = 7;
+  STREAM_MICROPHONE = 9;
+  STREAM_NUM = 10;
+  STREAM_CAST_MUSIC = 0x10;
+  STREAM_HQ_MUSIC = 0x20;
+}
+
+enum CALL_STATE {
+  UNKNOWN_STATE = 0;                //未知状态
+  IDLE = 1;                         //空闲，已挂断
+  RINGING = 2;                      //响铃
+  OFFHOOK = 3;                      //通话中
+  INCOMING = 4;                     //来电中
+  DIALING = 5;                      //拨号中
+  ALERTING = 6;                     //拨号响铃中
+  ACTIVE = 7;                       //通话中
+  HOLDING = 8;                      //通话保持中
+}
+
+enum VoiceAssistantState {
+  IDLE_STATE = 0;
+  WAKEUP_STATE = 1;
+  LISTENING_STATE = 2;
+  THINKING_STATE = 3;
+  ANSWERING_STATE = 4;
+  STOPPED_STATE = 5;
+  DESTROYED_STATE = 6;
+}
+
+message NotifyPhoneState {
+  CALL_STATE cs = 1;
+  bool is_screen_locked = 2;          //是否锁屏
+  bool is_wechat_qq_call = 3;         //是否为qq或微信语音通话
+  bool is_voice_assistant_active = 4; //手机端语音助手是否唤醒
+  optional bool is_low_power = 5;     //手机端是否低电压，具体低电压阀值，由手机端决定
+  optional bool is_overheat = 6;      //手机端温度是否过高，具体高温阀值，由手机端决定
+  optional VoiceAssistantState state = 7;  //手机语音助手的状态
+  optional int32 isNetworkAvailable = 8; //手机是否可访问网络
+}
+
+message NotifyMusicInfo {
+  string artist_name = 1;
+  string album_name = 2;
+  string cover_art = 3;
+  string lyrics = 4;
+  uint64 playing_times_ms = 5;
+  string title = 6;
+  string author_name = 7;
+  string writer_name = 8;
+  string composer_name = 9;
+  int32 playing_current_time_ms = 10;
+  bool is_favorite = 11;
+  bool is_playing = 12;
+  optional bytes cover_art_bitmap = 13; //建议在每首歌切换的时候提供一次
+  optional int32 id = 14; //应用融合，小窗投屏可以根据id获取应用名称、图标、-1表示session已销毁，非上车应用，全屏投屏时均为0
+  optional string media_id = 15;
+}
+
+message NotifyNavigationInfo {
+  bool isNavigating = 1;
+  bytes directionIcon = 2;
+  string distance = 3;
+  string distanceUnit = 4;
+  string operation = 5;
+  string where = 6;
+  string title1 = 7;
+  string title2 = 8;
+  optional int32 id = 9; //应用融合、小窗投屏可以根据id获取应用名称，图标，
+  optional int32 directionIconId = 10; //导航指引图标的id，即directionIcon具体为哪个图片
+}
+
+message CustomKeyEvent {
+  enum KeyCode {
+    KEY_CODE_UNDEFINED = 0;
+    KEY_CODE_MAIN = 0x1FA7;
+    KEY_CODE_TEL = 0x1FA8;
+    KEY_CODE_NAVI = 0x1FA9;
+    KEY_CODE_MEDIA = 0x1FAA;
+    KEY_CODE_VR_START = 0x1FAB;
+    KEY_CODE_VR_STOP = 0x1FAC;
+    KEY_CODE_NAVI_QUIT = 0x1FB1;
+    KEY_CODE_NEXT_FOCUS = 0x1FB2;
+    KEY_CODE_PRE_FOCUS = 0x1FB3;
+    KEY_CODE_IN_FOCUS = 0x1FB4;
+    KEY_CODE_OUT_FOCUS = 0x1FB5;
+    KEY_CODE_MEDIA_FAVOR = 0x1FB6;
+    KEY_CODE_ANDROID_DIVIDE_MARK = 0x1F00;
+    KEY_CODE_NAVI_MUTE = 0x1FB7;
+    KEY_CODE_NAVI_UNMUTE = 0x1FB8;
+    KEY_CODE_BACK = 4;
+    KEY_CODE_CALL = 5;
+    KEY_CODE_ENDCALL = 6;
+    KEY_CODE_NUM_0 = 7;
+    KEY_CODE_NUM_1 = 8;
+    KEY_CODE_NUM_2 = 9;
+    KEY_CODE_NUM_3 = 10;
+    KEY_CODE_NUM_4 = 11;
+    KEY_CODE_NUM_5 = 12;
+    KEY_CODE_NUM_6 = 13;
+    KEY_CODE_NUM_7 = 14;
+    KEY_CODE_NUM_8 = 15;
+    KEY_CODE_NUM_9 = 16;
+    KEY_CODE_DPAD_UP = 19;
+    KEY_CODE_DPAD_DOWN = 20;
+    KEY_CODE_DPAD_LEFT = 21;
+    KEY_CODE_DPAD_RIGHT = 22;
+    KEY_CODE_DPAD_CENTER = 23;
+    KEY_CODE_ENTER = 66;
+    KEYCODE_MEDIA_PLAY_PAUSE = 85;
+    KEYCODE_MEDIA_STOP = 86;
+    KEY_CODE_MEDIA_NEXT = 87;
+    KEY_CODE_MEDIA_PREVIOUS = 88;
+    KEYCODE_MEDIA_REWIND = 89;
+    KEYCODE_MEDIA_FAST_FORWARD = 90;
+    KEY_CODE_MIC_MUTE = 91;
+    KEY_CODE_PAGE_UP = 92;
+    KEY_CODE_PAGE_DOWN = 93;
+    KEY_CODE_MEDIA_PLAY = 126;
+    KEY_CODE_MEDIA_PAUSE = 127;
+    KEYCODE_MEDIA_CLOSE = 128;
+    KEYCODE_MEDIA_EJECT = 129;
+    KEYCODE_MEDIA_RECORD = 130;
+    KEY_CODE_VOLUME_MUTE = 164;
+    KEYCODE_MEDIA_SKIP_FORWARD = 272;
+    KEYCODE_MEDIA_SKIP_BACKWARD = 273;
+    KEYCODE_MEDIA_STEP_FORWARD = 274;
+    KEYCODE_MEDIA_STEP_BACKWARD = 275;
+  }
+  int32 action = 1;
+  KeyCode keycode = 2;
+  int32 meta_state = 3;
+  uint64 timestamp = 4;
+  int32 castChannelId = 5;
+}
+
+message VRCmdToPhone {
+  enum VRCmd {
+    VR_CMD_UNDEFINED = 0;
+    VR_CMD_MUSIC_PRE = 1;
+    VR_CMD_MUSIC_NEXT = 2;
+    VR_CMD_MUSIC_PAUSE = 3;
+    VR_CMD_MUSIC_PLAY = 4;
+    VR_CMD_CALL = 5;
+    VR_CMD_ENDCALL = 6;
+    VR_CMD_TEL = 7;
+    VR_CMD_MAP = 8;
+    VR_CMD_MUSIC = 9;
+    VR_CMD_VR_START = 10;
+    VR_CMD_VR_STOP = 11;
+    VR_CMD_NAVI_QUIT = 12;
+    VR_CMD_NAVI_HOME = 13;
+    VR_CMD_NAVI_COMPANY = 14;
+    VR_CMD_APP_TO_FOREGROUND = 101;
+    VR_CMD_TEXT_CLIP_DATA = 102;
+  }
+  VRCmd cmd = 1;
+  string source = 2;
+}
+
+message NotifyCallHungUp {
+  uint64 timestamp = 1;
+}
+
+message NotifySwitchDayOrNight {
+  enum Mode {
+    UNKNOWN = 0;
+    DAY = 1;
+    NIGHT = 2;
+  }
+  Mode mode = 1;
+}
+
+message AwakenVoiceAssistant {
+  bytes pcm_data = 1;
+  SampleRate sample_rate = 2;
+  ChannelMask channel_mask = 3;
+  EncodingFormat encoding_format = 4;
+  uint64 timestamp = 5;
+  string source = 6;
+}
+
+/**
+ * 车机端音频播放器控制参数
+ */
+message AudioPlayerControl {
+  // 音频类型，建议只对STREAM_CAST_MUSIC使用
+  AudioType audio_type = 1;
+
+  // 控制音乐播放过程的缓存量，范围100~800，音乐默认300、非音乐默认100，单位ms
+  int32 buffering_count = 2;
+
+  // 控制音乐播放过程的缓存量自增步长，范围10~200，默认100，单位ms
+  int32 speed_adjust_step = 3;
+}
+
+// for send bluetooth mac
+message BluetoothMacInfo {
+  enum OPType {
+    ADD = 0;
+    DELETE = 1;
+  }
+  OPType op_type = 1;
+  string bluetooth_mac = 2;
+  string orig_bt_mac = 3;
+}
+
+message Disconnect {
+}
+
+message GetUCarConfigRequest {
+}
+
+message GetUCarConfigResponse {
+  bytes carBrMac = 1;
+  int32 screenWidth = 2;
+  int32 screenHeight = 3;
+  int32 dpi = 4;
+  int32 videoDisplayWidth = 5;
+  int32 videoDisplayHeight = 6;
+  int32 fps = 7;
+  bool isSupportP2P = 8;
+  bool isSupportSoftAP = 9;
+  bool isDataTransMode = 10;
+  int32 default5gChannel = 11;
+  bool isSupportCamera = 12;
+  bool isSupportMic = 13;
+  bool isSupportLowLatencyDecodingMode = 14;
+  bool isSupportVoiceWaken = 15;
+  bytes carCustomField = 16;
+  string sdkVersion = 17;
+  optional int32 workModes = 18;
+  optional bool isSupportPOINav = 19;
+  optional bool isSupportRotation = 20;
+  optional bool isSupportHomeKey = 21;
+  optional bool isSupportBackKey = 22;
+  optional bool isSupportNotification = 26;
+  optional bool isSupportWindowRotation = 115;
+}
+
+message GetAppListRequest {
+}
+
+enum AppCategory {
+  MAP = 0; //地图导航类应用
+  MEDIA = 1; //音乐电台类应用
+  VIDEO = 2; //视频播放类应用
+  IM = 3; //社交通讯类应用
+  NEWS = 4; //新闻阅读类应用
+  GAME = 5; //游戏类应用
+  SHOPPING = 6; //网上购物类应用
+  TRAVEL = 7; //旅游出行类应用
+  FINANCIAL = 8; //金融理财类应用
+  MEETING = 9; //会议类应用
+  TOOL = 10; //实用工具类应用
+  OFFICE = 11; //办公软件类应用
+  EDUCATION = 12; //教育学习类应用
+  HEALTHY = 13; //医疗健康类应用
+  SYSTEM = 14; //系统优化类应用
+  LIFE = 15; //生活娱乐类应用
+  SMART_SERVICE = 16; //智慧类服务
+  OTHER = 17; //其它
+  MUSIC = 18; //纯音频应用，应用内部无视频相关内容（包括mv）
+}
+
+message AppGeneralInfoMessage {
+  int32 id = 1;
+  string label = 2;
+  AppCategory category = 3;
+}
+
+message GetAppListResponse {
+  int32 total = 1;
+  repeated AppGeneralInfoMessage appInfo = 2;
+}
+
+message GetAppDetailInfoRequest {
+  int32 total = 1;
+  repeated int32 id = 2;
+}
+
+message AppDetailInfoMessage {
+  int32 id = 1;
+  string label = 2;
+  AppCategory category = 3;
+  string packageName = 4;
+  bytes icon = 5;
+  optional bool isSupportLandscape = 6;
+  optional bool isSupportPortrait = 7;
+}
+
+message GetAppDetailInfoResponse {
+  int32 total = 1;
+  repeated AppDetailInfoMessage appDetailInfo = 2;
+}
+
+enum AppInvokeCategory {
+  START = 0;
+  STOP = 1;
+  PAUSE = 2;
+  RESUME = 3;
+  UPDATE = 4;
+}
+
+enum AppStateCategory {
+  STARTED = 0;
+  STOPPED = 1;
+  PAUSED = 2;
+  RESUMED = 3;
+  DESTROYED = 4;
+}
+
+message InvokeApp {
+  int32 id = 1;
+  string packageName = 2;
+  AppInvokeCategory invokeState = 3;
+  int32 displayMode = 4;
+  DisplayInfo displayInfo = 5;
+  optional int32 castChannelId = 6;
+}
+
+message DisplayInfo {
+    int32 rotation = 1;
+    int32 displayWidth = 2;
+    int32 displayHeight = 3;
+    int32 windowType = 4;
+}
+
+message DisplayVisibleRegion {
+  int32 mode = 1;
+  int32 originWidth = 2;
+  int32 originHeight = 3;
+  int32 left = 4;
+  int32 top = 5;
+  int32 right = 6;
+  int32 bottom = 7;
+}
+
+message AppStateChanged {
+  int32 id = 1;
+  bool isNeedShow = 2;
+  int32 displayRotation = 3;
+  AppStateCategory state = 4;
+  uint64 timestamp = 5;
+  optional DisplayVisibleRegion visibleRegion = 6;
+  optional bool isAllowedSwitchMode = 7;
+  optional int32 castChannelId = 8;
+  optional bool isAllowedPin = 9;
+  optional string packageName = 10;
+  optional bool isAllowedResize = 11;
+}
+
+message AppListChanged {
+  enum AppListState {
+    INSTALLED = 0;
+    REMOVED = 1;
+    UPDATED = 2;
+    REORDERED = 3;
+  }
+  repeated int32 id = 1;
+  AppListState state = 2;
+}
+
+message POIDetailInfo {
+  enum CoordinateType {
+    WGS84 = 0;
+    GCJ02 = 1;
+    BD09 = 2;
+  }
+  CoordinateType type = 1;
+  double latitude = 2;
+  double longitude = 3;
+  optional double altitude = 4;
+}
+
+message AddressKey {
+    string key = 1;
+    int32 map = 2;
+    string message = 3;
+    int32 transferType = 4;
+    int32 resCode = 5;
+    int32 operationSource = 6;
+}
+
+
+message POIAddress {
+  optional string address = 1;
+  string name = 2;
+  optional POIDetailInfo poiInfo = 3;
+  optional AddressKey addressKey = 4;
+}
+
+message CallInfo {
+  CALL_STATE callState = 1;
+  string number = 2;
+  string name = 3;
+  bool isIPCall = 4;
+  bool isNeedShowFloatingWindow = 5;
+  int32 connectedTime = 6;
+  int32 inCallAppId = 7;
+  string UUID = 8;
+}
+
+message PickUpCall{
+  uint64 timestamp = 1;
+}
+
+message AddNotification{
+  //新增通知的Id，如果已经存在同样id的通知，则更新通知，其中普通通知ID大于1000,
+  // ID 1-10保留为音乐卡片通知，
+  // ID 11-20 保留为地图卡片通知，
+  // ID 21-30保留为日程卡片通知，
+  // ID 31-40保留为快递卡片通知，
+  // ID 41-50保留为外卖卡片通知，
+  // ID 51-60保留为天气卡片通知，
+  // ID 61-70保留为会议卡片通知，
+  // ID 71-80保留为通话卡片通知
+  int32 id = 1;
+  bool isOngoing = 2;
+  string contentTitle = 3;
+  optional string contentText = 4;
+  optional int32 contentIntentId = 5;
+  optional bytes icon = 6;
+  optional string packageName = 7;
+  optional bytes contentBigIcon = 8;
+  optional string actionFirstTitle = 9;
+  optional string actionSecondTitle = 10;
+  optional string actionThirdTitle = 11;
+  optional int32 actionFirstPendingIntentId = 12;
+  optional int32 actionSecondPendingIntentId = 13;
+  optional int32 actionThirdPendingIntentId = 14;
+  optional uint64 timestamp = 15;
+  optional string applicationName = 16;
+  optional string category = 17;
+}
+
+message ClickNotification{
+  int32 id = 1;
+  optional int32 actionPendingIntentId = 2;
+}
+
+message DeleteNotification{
+  int32 total = 1;
+  repeated int32 ids = 2;
+}
+
+message NotifyCarVrState{
+  bool isVrActive = 1;
+  optional VoiceAssistantState state = 2;
+}
+
+message AudioLatencyChanged{
+  AudioType type = 1;
+  int32 latency = 2;
+}
+
+message StartNewCastChannelRequest {
+  int32 port = 1;
+}
+
+message StartNewCastChannelResponse {
+  int32 port = 1;
+}
+
+enum ShareNetworkAction {
+  SHARE_NETWORK_STOP = 0;
+  SHARE_NETWORK_START = 1;
+  SHARE_NETWORK_RECONNECT = 2;
+  SHARE_NETWORK_RESTART = 3;
+}
+
+message ShareNetwork {
+  ShareNetworkAction action = 1;
+}
+
+message CarFrameInfo {
+  int32 requestFps = 1;
+  int32 bufferQueueSize = 2;
+  int32 requestParty = 3;
+}
+
+message PhoneFrameInfo {
+  bool useVsync = 1;
+  int32 delayBufferSize = 2;
+  int32 castFps = 3;
+}
+
+message NotifyFrameInfo {
+  CarFrameInfo car_frame_info = 1;
+  PhoneFrameInfo phone_frame_info = 2;
+}
+
+//扩展通道请求结果
+enum ExtraChannelRequestResult{
+  SUCCESS = 0;   //成功
+  AUTH_FAIL = 1; //鉴权失败
+  VERSION_MATCH_FAIL = 2; //版本不匹配
+  NOT_SUPPORT = 3; //对端不支持
+  NO_AVAILABLE_PORT = 4; //没有可用的端口
+  OTHER_FAIL = 5;
+  APP_NOT_START = 6;//应用未启动
+}
+
+//请求创建扩展通道
+message ExtraChannelStartRequest {
+  bool isEncrypted = 1;       //通道是否加密，由手机端最后回复的该消息决定
+  string authoritiesUri = 2;  //期望拉起的对端provider uri
+  bytes authInfo = 3;          //鉴权信息，包含挑战明文+加密后的挑战+时间戳组成的json内容
+  int32 implSideVersion = 4; //实现侧接口版本
+  optional bytes extraInfo = 5;        //额外数据，上层传入并回调给对端上层，sdk内部不做处理
+  optional int32 managerSideVersion = 6; //管理侧接口版本
+}
+
+//扩展通道创建请求的回复
+message ExtraChannelStartResponse {
+  int32 port = 1; //channel端口号
+  ExtraChannelRequestResult extraChannelRequestResult = 2; //请求结果
+  int32 implSideVersion = 3; //实现侧接口版本
+  optional int32 managerSideVersion = 4; //管理侧接口版本
+}
+
+//请求停止扩展通道
+message ExtraChannelStopRequest {
+  string authoritiesUri = 1;  //期望拉起的对端provider uri
+}
+
+//扩展通道停止请求的回复
+message ExtraChannelStopResponse {
+  uint64 timestamp = 1;
+}
+
+//控制扩展通道传输速率
+message ExtraChannelRateControl {
+  string authoritiesUri = 1; //对端provider uri
+  int32 rate = 2; //扩展通道限制的速率，单位Byte/s
+}
+
+message NotifyCarIcon {
+  bytes foreground_light = 1;    // 亮色前景图标，需在内切圆内尽量铺满且不超出
+  bytes foreground_dark = 2;     // 暗色前景图标，需在内切圆内尽量铺满且不超出
+
+  message BackgroundColor {
+    int32 light = 1;
+    int32 dark = 2;
+  }
+
+  message BackgroundImage {
+    bytes light = 1;
+    bytes dark = 2;
+  }
+
+  //背景色和背景图二选一
+  oneof background {
+    BackgroundColor color = 3;
+    BackgroundImage image = 4;
+  }
+}
+
+message NotifyPhoneSetting {
+  string values = 1; //以json格式描述
+}
+
+message GoNotificationSettingPage {
+}
+
+message NetWorkState {
+  bool isNetworkAvailable = 1;
+}
+
+message NetWorkNotification {
+  optional NetWorkState state= 1;
+}
+
+message NotifyCarNaviAndMediaStatus {
+  optional bool isNavigating = 1;
+  optional bool isMediaPlaying = 2;
+}
+
+enum IntentProtocolType {
+  PROTOCOL_UCAR_ATOMIC = 0;
+  PROTOCOL_A2A = 1;
+  PROTOCOL_CUSTOM_1 = 2;
+  PROTOCOL_CUSTOM_2 = 3;
+  PROTOCOL_CUSTOM_3 = 4;
+}
+
+message IntentCapability {
+  int32 id = 1;
+  IntentProtocolType protocolType = 2;
+  bytes description = 3;
+}
+
+message GetIntentCapabilityRequest {
+  int32 total = 1;
+  repeated int32 id = 2;
+}
+
+message GetIntentCapabilityResponse {
+  int32 total = 1;
+  repeated IntentCapability capabilities = 2;
+}
+
+message IntentRequest {
+  IntentProtocolType protocolType = 1;
+  oneof protocolEntity {
+    AtomicIntentRequest atomicIntentRequest = 2;
+    bytes a2aRequest = 3;
+    bytes custom1Request = 4;
+    bytes custom2Request = 5;
+    bytes custom3Request = 6;
+  }
+}
+
+message IntentResponse {
+  IntentProtocolType protocolType = 1;
+  oneof protocolEntity {
+    AtomicIntentResponse atomicIntentResponse = 2;
+    bytes a2aResponse = 3;
+    bytes custom1Response = 4;
+    bytes custom2Response = 5;
+    bytes custom3Response = 6;
+  }
+}
+
+message AtomicIntentRequest {
+  string version = 1;
+  string sessionID = 2; //每次意图生成一次唯一ID
+  string intentName = 3; //垂域 + 动作，例如：Navigation.StartNavigation
+  optional string query = 4; //用户输入的语音指令，例如：播放周杰伦的歌
+  optional bytes intentParams = 5;// 意图调用的实体信息，用于描述意图的垂域实体内容，json对象
+}
+
+message AtomicIntentResponse {
+  enum ResultCode {
+    SUCCESS = 0;
+    ERROR_UNSUPPORTED = 1; //对端不支持
+    ERROR_CANCELED = 2; //对端在执行过程中取消了
+    ERROR_EXECUTE_TIMEOUT = 3; //执行超时
+    ERROR_NETWORK = 4; //网络错误
+    ERROR_PARAMS_ERROR = 5; //参数错误
+    ERROR_UNDEFINE = 6; //未定义错误码
+  }
+
+  string version = 1;
+  string sessionID = 2; //和request的sessionID是一致的
+  ResultCode  resultCode = 3; // 不等于0，表示异常
+  optional string errorMessage = 4; // 错误描述信息
+  optional bytes resultData = 5; // 技能执行的结果
+}
+
+message SendPOIRequest {
+  enum NavAction {
+    CONTINUATION_WALK = 0;
+    CONTINUATION_WALK_CANCEL = 1;
+  }
+  NavAction navAction = 1;   // 导航动作（步行接续 / 取消等）
+  optional string address = 2;   // 详细地址，可选
+  optional string poiName = 3;   // 地点名称，非 cancel 必传，cancel 时不传
+  optional POIDetailInfo poiInfo = 4;  // 经纬度等详情，非 cancel 必传，cancel 时不传
+  optional int32 distance = 5;   // 距离（米），可选
+  optional AddressKey addressKey = 6; //导航流转信息，可选
+  optional string localMapPackageName = 7; //车机端地图应用包名，可选，手机可根据该信息判断使用什么应用进行导航
+  optional string localMapVersionName = 8; //车机端地图应用版本号，可选
+}
+
+message ControlIndex {
+  Heartbeat heartbeat = 1;
+  GetPortRequest get_port_request = 2;
+  GetPortResponse get_port_response = 3;
+  NotifyCarToForeground notify_car_to_foreground = 4;
+  NotifyCarToBackground notify_car_to_background = 5;
+  NotifyMicrophoneState notify_microphone_state = 6;
+  NotifyMirrorState notify_mirror_state = 7;
+  NotifyAudioPlayerState notify_audio_player_state = 8;
+  NotifyPhoneState notify_phone_state = 9;
+  NotifyMusicInfo notify_music_info = 10;
+  NotifyNavigationInfo notify_navigation_info = 11;
+  CustomKeyEvent custom_key_event = 12;
+  VRCmdToPhone vr_cmd_to_phone = 13;
+  NotifyCallHungUp notify_call_hung_up = 14;
+  NotifySwitchDayOrNight notify_switch_day_or_night = 15;
+  AwakenVoiceAssistant awaken_voice_assistant = 16;
+  AudioPlayerControl audio_player_control = 17;
+  NotifyAddCamera notify_add_camera = 18;
+  NotifyRemoveCamera notify_remove_camera = 19;
+  SetCameraState set_camera_state = 20;
+  NotifyCameraStateChanged camera_state = 21;
+  BluetoothMacInfo bluetooth_mac = 22;
+  Disconnect disconnect = 23;
+  GetUCarConfigRequest get_ucar_config_request = 24;
+  GetUCarConfigResponse get_ucar_config_response = 25;
+  GetAppListRequest  get_app_list_request = 26;
+  GetAppListResponse get_app_list_response = 27;
+  GetAppDetailInfoRequest get_app_detail_info_request = 28;
+  GetAppDetailInfoResponse get_app_detail_info_response = 29;
+  InvokeApp invoke_app = 30;
+  AppStateChanged app_state_changed = 31;
+  AppListChanged app_list_changed = 32;
+  POIAddress poi_address = 33;
+  CallInfo call_info = 34;
+  PickUpCall pick_up_call = 35;
+  AddNotification add_notification = 36;
+  ClickNotification click_notification = 37;
+  DeleteNotification delete_notification = 38;
+  TouchPadVibrator touch_pad_vibrator = 39;
+  NotifyCarVrState notify_car_vr_state = 40;
+  PauseCast pause_cast = 41;
+  ShareNetwork share_network = 42;
+  NotifyFrameInfo notify_frame_info = 43;
+  ExtraChannelStartRequest extra_channel_start_request = 44;
+  ExtraChannelStartResponse extra_channel_start_response = 45;
+  ExtraChannelStopRequest extra_channel_stop_request = 46;
+  ExtraChannelStopResponse extra_channel_stop_response = 47;
+  ExtraChannelRateControl extra_channel_rate_control = 48;
+  NotifyCarIcon notify_car_icon = 49;
+  NotifyCarNaviAndMediaStatus notify_car_navi_and_media_status = 50;
+  GetIntentCapabilityRequest get_intent_capability_request = 51;
+  GetIntentCapabilityResponse get_intent_capability_response = 52;
+  IntentRequest intent_request = 53;
+  IntentResponse intent_response = 54;
+  NotifyVoiceCommandState notify_voice_command_state = 70;
+  StopVRCmdToPhone stop_vr_cmd_to_phone = 71;
+  StartNewCastChannelRequest start_new_cast_channel_request = 55;
+  StartNewCastChannelResponse start_new_cast_channel_response = 56;
+  SendPOIRequest send_poi_request = 58;
+  ScreenStatusInfo screen_status_info = 111;
+  NotifyPhoneSetting notify_phone_setting = 112;
+  GoNotificationSettingPage go_notification_setting_page = 113;
+}
+
+// ==========================Auth==========================
+message AuthRequest {
+  int32 version = 1;                  // 手机端协议版本
+  bytes authPk = 2;                   // 手机端认证公钥R（x || y）
+  bytes authPkHmac = 3;               // 手机端认证公钥R的消息认证码
+  bytes agreementPk = 4;              // 手机端协商公钥R'（x || y）
+  bytes agreementPkSig = 5;           // 手机端协商公钥R'的ECDSA签名
+  bytes random = 6;                   // 手机端随机数Na
+  bytes id = 7;                       // 手机端唯一id（6字节）
+  string model = 8;                   // 手机端型号名称（32字节，UTF-8）
+  bool userConfirmed = 9;             // 手机密钥协商消息的用户确认状态
+  optional int32 workModes = 10;      // 手机端支持的工作模式
+  optional string productName = 11;   // 手机互联的产品名称（UTF-8）
+  uint64 timeStamp = 12;              // 手机端时间戳
+  optional ExtraVerifyInfo verifyInfo = 13;    // 已认证手机信息
+}
+
+message ExtraVerifyInfo {
+    bytes clientId = 1;
+    bytes randomKey = 2;
+}
+
+message AuthResponse {
+  int32 version = 1;              // 车机端协议版本
+  bytes authPk = 2;               // 车机端认证公钥S（x || y）
+  bytes authPkHmac = 3;           // 车机端认证公钥S的消息认证码
+  bytes agreementPk = 4;          // 车机端协商公钥S'（x || y）
+  bytes agreementPkSig = 5;       // 车机端协商公钥S'的ECDSA签名
+  bytes random = 6;               // 车机端随机数Nb
+  int32 result = 7;               // 车机协商结果
+  optional int32 workModes = 8;   // 车机端选择的工作模式
+  optional int32 dayOrNightMode = 9; //车机端当前白天黑夜模式 0:unknown, 1:day, 2:night
+  optional string screenInfo = 10; // 车机端屏幕信息(w_h_dpi_sww_swh)
+  optional bytes randomKey = 11;  // 随机验证码
+}
+
+message AuthConfirm {
+  bytes cipher = 1;           // 手机本地IP地址用会话密钥加密的密文
+}
+
+message GetAttributesRequest {
+  string values = 1; //以json格式描述
+}
+
+//返回对端支持的属性内容
+message GetAttributesResponse {
+  string values = 1; //以json格式描述
+}
+
+message AuthIndex {
+  AuthRequest auth_request = 1;
+  AuthResponse auth_response = 2;
+  AuthConfirm auth_confirm = 3;
+  GetAttributesRequest get_attributes_request = 4;
+  GetAttributesResponse get_attributes_response = 5;
+}
+
+// ==========================Audio==========================
+message AudioIndex {
+  AudioType audio_type = 1;
+}
+
+// ==========================Cert==========================
+message CarCertificate {
+  bytes content = 1;
+}
+
+message CertIndex {
+  CarCertificate certificate = 1;
+}
+
+message TouchPadVibrator {
+  bool vibrator = 1;
+}
+
+message ScreenStatusInfo {
+  bool screenOn = 1;
+}
+
+enum VoiceCommandState {
+  INIT = 0;
+  // 1xx：中间状态码，仅告知状态，不需要车机端作出行动。
+  SKILL_STARTED = 100;            // 开始执行技能
+
+  // 2xx：成功状态码
+  SKILL_EXECUTE_SUCCESS = 200;    // 技能执行成功
+
+  // 3xx: 多轮状态码，需要车机端操作
+  PHONE_SCREEN_LOCKED = 301;     // 手机屏幕锁定，需解锁操作
+  LACK_OF_SLOTS = 302;           // NLU缺槽，需要车机端补充
+  NEED_CONFIRM = 303;            // 需要用户二次确认
+
+  // 4xx: 车机端导致的错误
+  UNAUTHORIZED_CLIENT = 401;     // 未授权的车机端
+  FORBIDDEN_SKILL = 402;         // 小V支持的技能，但不支持车机端调用
+  STOP_BY_CAR = 403;             // 车机端调用停止
+
+  // 5xx: 手机端导致的错误
+  SKILL_EXECUTE_FAILED = 500;    // 手机端执行失败
+  NOT_SUPPORT_SKILL = 501;       // 小V不支持的技能
+  NOT_SUPPORT_VOICE = 502;       // 语音助手的版本比较低，不支持语音融合
+  LAST_SKILL_RUNNING = 503;      // 上一个指令还在运行中
+  ACCOUNT_NOT_LOGIN = 504;       // 蓝心小V账号未登录
+  PRIVACY_UNAUTHORIZED = 505;    // 蓝心小V隐私未授权
+  SWITCH_OFF = 506;              // 蓝心小V总开关未打开
+  NETWORK_ERROR = 507;           // 因网络原因导致的执行失败
+}
+
+message NotifyVoiceCommandState {
+  string query = 1;               // 车机发送的原始Query
+  VoiceCommandState state = 2;    // 手机端执行指令的状态
+  string nlg = 3;                 // 语音交互过程中，车机端可以播报出来的内容
+  bool inMultiRound = 4;          // 需要进入多轮会话，此时车机应该开启收音；
+}
+
+message StopVRCmdToPhone {
+}
+
+// ==========================HQ Audio==========================
+message HuAudioIndex {
+    GetHuAudioExtraInfoRequest get_hu_audio_extra_info_request = 1;
+    GetHuAudioExtraInfoResponse get_hu_audio_extra_info_response = 2;
+    GetHuAppDetailInfoRequest get_hu_app_detail_info_request = 3;
+    GetHuAppDetailInfoResponse get_hu_app_detail_info_response = 4;
+    GetHuStateInfoRequest get_hu_state_info_request = 5;
+    GetHuStateInfoResponse get_hu_state_info_response = 6;
+    GetHuLinkInfoRequest get_hu_line_info_request = 7;
+    GetHuLinkInfoResponse get_hu_line_info_response = 8;
+    WriteHuAudioDataResponse write_hu_audio_data_response = 9;
+    FlushHuAudioBufferRequest flush_hu_audio_buffer_request = 10;
+}
+message GetHuAudioExtraInfoRequest {
+    AudioType audio_type = 1;
+    NotifyAudioPlayerState audio_player_state = 2;
+}
+message GetHuAudioExtraInfoResponse {
+    AudioType audio_type = 1;
+    HuAudioExtraInfoMessage audio_extra_info_message = 2;
+}
+message GetHuAppDetailInfoRequest {
+    int32 total = 1;
+    repeated string package_name = 2;
+}
+message HuAudioExtraInfoMessage {
+    AudioType audio_type = 1;
+    optional int32 hu_audio_latency = 2;
+
+    optional int32 hu_min_buffer_size = 3;
+
+    optional int32 hu_max_support_bit_depth = 4;
+    optional int32 hu_max_support_sample_rate = 5;
+    optional int32 hu_max_support_channel = 6;
+}
+message HuAppDetailInfoMessage {
+    string label = 1;
+    string package_name = 2;
+    string app_version = 3;
+}
+
+message GetHuAppDetailInfoResponse {
+    int32 total = 1;
+    repeated HuAppDetailInfoMessage app_detail_info = 2;
+}
+message GetHuStateInfoRequest {
+
+}
+message GetHuStateInfoResponse {
+    Lights lights = 1;
+    Acceleration acceleration = 2;
+    GearInfo gear_info = 3;
+}
+message GetHuLinkInfoRequest {
+
+}
+message GetHuLinkInfoResponse {
+    string car_brand = 1;
+    string car_series = 2;
+    string car_name = 3;
+}
+message WriteHuAudioDataResponse {
+    int32 result = 1;
+}
+message FlushHuAudioBufferRequest {
+    AudioType audio_type = 1;
+}

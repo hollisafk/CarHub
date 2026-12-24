@@ -24,6 +24,9 @@ object UsbDongleLease {
     /** 交接时等对方释放 USB 接口的上限，别把调用线程卡太久。 */
     private const val HANDOFF_JOIN_MILLIS = 3_000L
 
+    /** 交接后等 USB 栈稳定的时间：close 之后立刻 openDevice 会返回 null。 */
+    private const val HANDOFF_SETTLE_MILLIS = 400L
+
     private val lock = Any()
 
     private val stops = LinkedHashMap<String, () -> Unit>()
@@ -63,6 +66,9 @@ object UsbDongleLease {
         worker.isDaemon = true
         worker.start()
         runCatching { worker.join(HANDOFF_JOIN_MILLIS) }
+        // USB 接口刚 releaseInterface/close 之后，内核与 USB core 还要一小段时间才允许
+        // 重新 openDevice（否则 UsbManager.openDevice 直接返回 null）。这里给个冷静期。
+        runCatching { Thread.sleep(HANDOFF_SETTLE_MILLIS) }
         android.util.Log.i("UsbDongleLease", "dongle 使用权 $previous → $who")
         return previous
     }

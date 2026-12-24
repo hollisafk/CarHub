@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Large automotive tier: Lynk&Co 820A 1920x1080 @160dpi (sw>=600dp) -->
+    <dimen name="ui_page_pad_h">40dp</dimen>
+    <dimen name="ui_page_pad_v">24dp</dimen>
+    <dimen name="ui_header_h">68dp</dimen>
+    <dimen name="ui_card_pad">32dp</dimen>
+    <dimen name="ui_card_gap">28dp</dimen>
+    <dimen name="ui_hero_title">32sp</dimen>
+    <dimen name="ui_hero_sub">17sp</dimen>
+    <dimen name="ui_pin_box_w">96dp</dimen>
+    <dimen name="ui_pin_box_h">116dp</dimen>
+    <dimen name="ui_pin_gap">16dp</dimen>
+    <dimen name="ui_pin_text">54sp</dimen>
+    <dimen name="ui_btn_h">68dp</dimen>
+    <dimen name="ui_btn_text">20sp</dimen>
+    <dimen name="ui_sidebar_w">296dp</dimen>
+    <dimen name="ui_section_title">20sp</dimen>
+    <dimen name="ui_body_text">15sp</dimen>
+</resources>

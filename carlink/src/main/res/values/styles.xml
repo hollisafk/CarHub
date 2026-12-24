@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LynkcoCarLink" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/oem_window_bg</item>
+        <item name="colorPrimary">@color/oem_accent</item>
+        <item name="colorPrimaryDark">@color/oem_accent</item>
+        <item name="colorAccent">@color/oem_accent</item>
+        <item name="android:statusBarColor">@color/oem_window_bg</item>
+        <item name="android:navigationBarColor">@color/oem_window_bg</item>
+    </style>
+</resources>

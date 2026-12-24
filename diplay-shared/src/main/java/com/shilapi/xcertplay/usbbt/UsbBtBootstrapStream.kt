@@ -33,6 +33,10 @@ class UsbBtBootstrapStream private constructor() : BlockingDuplexByteStream {
 
         private const val PERMISSION_WAIT_MILLIS = 90_000L
 
+        /** dongle 刚被另一条栈释放时 openDevice 会短暂返回 null，退避重试的次数与步长。 */
+        private const val OPEN_RETRY_ATTEMPTS = 3
+        private const val OPEN_RETRY_DELAY_MILLIS = 500L
+
         @Volatile
         var lastStatusText: String = ""
             private set
@@ -165,8 +169,19 @@ class UsbBtBootstrapStream private constructor() : BlockingDuplexByteStream {
                 var retried = false
                 while (true) {
                     val ready = java.util.concurrent.CountDownLatch(1)
-                    driver = UsbBtDriver.open(context, dongle, forward, diagSink, portResetFirst = retried)
-                        ?: fail("打开 dongle 失败：设备刚重枚举或打开被拒")
+                    var opened = UsbBtDriver.open(context, dongle, forward, diagSink, portResetFirst = retried)
+                    if (opened == null) {
+                        // 另一条 dongle 栈（HiCar）刚 releaseInterface/close 时，USB core 还要一小段
+                        // 时间才允许重新 openDevice，这段时间 open 会直接返回 null。退避重试几次。
+                        for (attempt in 1..OPEN_RETRY_ATTEMPTS) {
+                            runCatching { Thread.sleep(OPEN_RETRY_DELAY_MILLIS * attempt) }
+                            diagSink("usbbt: open 重试 $attempt/$OPEN_RETRY_ATTEMPTS（上一次返回 null）")
+                            opened = UsbBtDriver.open(context, dongle, forward, diagSink, portResetFirst = true)
+                            if (opened != null) break
+                        }
+                    }
+                    driver = opened
+                        ?: fail("打开 dongle 失败：设备刚重枚举或打开被拒（已重试 $OPEN_RETRY_ATTEMPTS 次）")
                     status(if (retried) "端口复位完成，重试初始化…" else "已打开 dongle（${UsbBtSession.deviceLabel(dongle)}）")
 
                     val fw = driver!!.loadFirmware(context.assets)

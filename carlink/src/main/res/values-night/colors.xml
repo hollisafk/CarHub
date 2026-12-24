@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night Mode (Deep Frosted Dark Glass Anti-Glare Palette) -->
+    <color name="oem_window_bg">#121824</color>
+    <color name="oem_card_bg">#1A212E</color>
+    <color name="oem_card_inner_bg">#0B1220</color>
+    <color name="oem_card_border">#2E384D</color>
+    <color name="oem_divider">#222C3D</color>
+
+    <!-- Typography -->
+    <color name="oem_text_main">#F5F7FA</color>
+    <color name="oem_text_sub">#B4BFCE</color>
+    <color name="oem_text_muted">#94A3B8</color>
+    <color name="oem_text_hint">#64748B</color>
+
+    <!-- Brand Accents -->
+    <color name="oem_accent">#00B8A0</color>
+    <color name="oem_accent_soft">#2400B8A0</color>
+    <color name="oem_accent_border">#8000B8A0</color>
+    <color name="oem_accent_on">#0B1220</color>
+
+    <!-- Status Colors -->
+    <color name="oem_success">#10B981</color>
+    <color name="oem_info">#38BDF8</color>
+    <color name="oem_info_soft">#2438BDF8</color>
+    <color name="oem_info_border">#6638BDF8</color>
+
+    <color name="oem_warn">#FBBF24</color>
+    <color name="oem_warning">#FBBF24</color>
+    <color name="oem_warn_soft">#24F59E0B</color>
+
+    <color name="oem_danger">#EF4444</color>
+    <color name="oem_error">#EF4444</color>
+    <color name="oem_danger_soft">#2A7F1D1D</color>
+    <color name="oem_danger_border">#66EF4444</color>
+
+    <!-- Button Surfaces -->
+    <color name="oem_btn_secondary_bg">#262D3B</color>
+    <color name="oem_btn_secondary_border">#38445A</color>
+    <color name="oem_btn_secondary_text">#F8FAFC</color>
+
+    <!-- Floating Dock -->
+    <color name="oem_dock_bg">#E6121824</color>
+    <color name="oem_dock_border">#38445A</color>
+</resources>
