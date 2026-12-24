@@ -65,7 +65,7 @@
                     android:id="@+id/tvCarName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="领克手机互联"
+                    android:text="安卓手机互联"
                     android:textColor="@color/oem_text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -155,7 +155,7 @@
                     android:layout_marginTop="6dp"
                     android:ellipsize="end"
                     android:maxLines="2"
-                    android:text="打开手机「智慧车联 / CarWith / Car+」，搜索领克并输入下方配对码"
+                    android:text="打开手机「智慧车联 / CarWith / Car+」，搜索安卓车机名称并输入下方配对码"
                     android:textColor="@color/oem_text_muted"
                     android:textSize="@dimen/ui_hero_sub" />
 
@@ -917,6 +917,16 @@
                                 android:paddingTop="6dp"
                                 android:paddingBottom="6dp"
                                 android:text="小米 / OPPO 兼容模式（1.5 广播，默认关闭走 vivo 2.0 双流）"
+                                android:textColor="@color/oem_text_main"
+                                android:textSize="@dimen/ui_body_text" />
+
+                            <Switch
+                                android:id="@+id/swForceUdpRtp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:text="强制 UDP 视频传输（CarWith 4.x 调试，默认关闭走 TCP）"
                                 android:textColor="@color/oem_text_main"
                                 android:textSize="@dimen/ui_body_text" />
                         </LinearLayout>

@@ -168,7 +168,7 @@ class HubActivity : Activity() {
                         badge = "L",
                         badgeColor = Brand.Warn,
                         title = "CarLink",
-                        desc = "领克 / 吉利手机互联 · 只走无线（蓝牙 + Wi-Fi 直连）",
+                        desc = "安卓手机互联 · 只走无线（蓝牙 + Wi-Fi 直连）",
                         tag = "CarLink",
                     ) {
                         startActivity(Intent().apply {

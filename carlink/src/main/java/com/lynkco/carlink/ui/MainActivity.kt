@@ -23,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import io.github.gcbond.openhc.common.ThemePrefs
 import com.lynkco.carlink.LynkcoCarLinkApp
 import com.lynkco.carlink.R
 import com.lynkco.carlink.carlink.CarLinkManager
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     private lateinit var rgVivoDesktopMode: RadioGroup
     private lateinit var swImmersiveFullscreen: Switch
     private lateinit var swCompat10: Switch
+    private lateinit var swForceUdpRtp: Switch
     private lateinit var swAutoStartOnBoot: Switch
 
     // Settings Tab 1: Cluster
@@ -113,27 +115,37 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     private val uiLogs = ArrayDeque<String>(120)
     private var nightModeObserver: ContentObserver? = null
 
-    private fun resolveEffectiveNightMode(savedMode: Int): Int {
-        if (savedMode == AppCompatDelegate.MODE_NIGHT_YES || savedMode == AppCompatDelegate.MODE_NIGHT_NO) {
-            return savedMode
-        }
-        // Auto-follow head-unit system day/night (supports Lynk&Co 820A Settings.Secure "ui_night_mode"
-        // where 1=day, 2=night, falling back to Android UiModeManager / FOLLOW_SYSTEM).
-        val sec = try {
-            Settings.Secure.getInt(contentResolver, "ui_night_mode", -1)
-        } catch (_: Throwable) {
-            -1
-        }
-        return when (sec) {
-            1 -> AppCompatDelegate.MODE_NIGHT_NO
-            2 -> AppCompatDelegate.MODE_NIGHT_YES
-            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+    /** 上一次画出来的深浅，用来发现「别的界面刚切过主题」。 */
+    private var renderedDark: Boolean = true
+
+    private fun resolveEffectiveNightMode(savedMode: Int): Int = nightModeOf(ThemePrefs.dark)
+
+    private fun nightModeOf(dark: Boolean): Int =
+        if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+
+    /** 从别的界面（入口页 / HiCar / CarPlay）切了主题回到本页时，把配色跟过来。 */
+    private fun syncSharedThemeIfNeeded() {
+        val dark = ThemePrefs.load(this)
+        if (dark == renderedDark) return
+        renderedDark = dark
+        val target = nightModeOf(dark)
+        app.prefs.nightMode = target
+        if (AppCompatDelegate.getDefaultNightMode() != target) {
+            // setDefaultNightMode 会让当前 AppCompatActivity 自己重建，不用再手动 recreate
+            AppCompatDelegate.setDefaultNightMode(target)
+        } else {
+            recreate()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val effectiveNight = resolveEffectiveNightMode(app.prefs.nightMode)
-        AppCompatDelegate.setDefaultNightMode(effectiveNight)
+        // 合并版里深/浅只有一份真值（公共模块的 ThemePrefs）：入口页、HiCar、CarPlay、CarLink
+        // 都读这一份。CarLink 原先自己存 app.prefs.nightMode 并按车机系统日夜自动切，
+        // 结果首页是深色、CarLink 页是浅色，看起来像两套皮肤 —— 这里改成只跟随 ThemePrefs。
+        ThemePrefs.load(this)
+        renderedDark = ThemePrefs.dark
+        AppCompatDelegate.setDefaultNightMode(nightModeOf(renderedDark))
+        app.prefs.nightMode = nightModeOf(renderedDark)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         ImmersiveHelper.apply(this, app.prefs.immersiveFullscreen)
@@ -223,6 +235,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
 
     override fun onStart() {
         super.onStart()
+        syncSharedThemeIfNeeded()
         app.carLinkManager.addListener(this)
         uiLogs.clear()
         app.carLinkManager.snapshotLogs().takeLast(100).forEach { uiLogs.addLast(it) }
@@ -250,7 +263,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     }
 
     override fun onStateChanged(state: CarLinkState) {
-        tvCarName.text = "${state.deviceName} · 领克手机互联"
+        tvCarName.text = "${state.deviceName} · 安卓手机互联"
         renderPinDigits(state.pinCode)
         val isLinked = state.phase == LinkPhase.CONNECTED || state.phase == LinkPhase.CASTING
         tvHeroTitle.text = if (isLinked) {
@@ -310,13 +323,8 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     }
 
     private fun updateDayNightButtonLabel() {
-        val pref = app.prefs.nightMode
-        val isNightNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        btnToggleDayNight.text = when (pref) {
-            AppCompatDelegate.MODE_NIGHT_NO -> "日间模式"
-            AppCompatDelegate.MODE_NIGHT_YES -> "夜间模式"
-            else -> if (isNightNow) "自动·夜间" else "自动·日间"
-        }
+        // 只有深/浅两态，跟入口页右上角的太阳/月亮是同一个偏好。
+        btnToggleDayNight.text = if (ThemePrefs.dark) "深色模式" else "浅色模式"
     }
 
     override fun onLogAppended(line: String) {
@@ -385,6 +393,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         rgVivoDesktopMode = findViewById(R.id.rgVivoDesktopMode)
         swImmersiveFullscreen = findViewById(R.id.swImmersiveFullscreen)
         swCompat10 = findViewById(R.id.swCompat10)
+        swForceUdpRtp = findViewById(R.id.swForceUdpRtp)
         swAutoStartOnBoot = findViewById(R.id.swAutoStartOnBoot)
 
         tvClusterDisplay = findViewById(R.id.tvClusterDisplay)
@@ -459,6 +468,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         swAutoMapCluster.isChecked = p.autoRouteMapToCluster
         swAmapCompat.isChecked = p.sendAmapFirstFrameCompat
         swCompat10.isChecked = p.protocolCompat10
+        swForceUdpRtp.isChecked = p.forceUdpRtp
         swAutoStartOnBoot.isChecked = p.autoStartOnBoot
 
         syncClusterSlidersWithPrefs()
@@ -522,16 +532,14 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         tabBtnDiag.setOnClickListener { selectTab(2) }
 
         btnToggleDayNight.setOnClickListener {
-            // 3-state cycle: Auto (Follow Head Unit) -> Day -> Night -> Auto
-            val nextPref = when (app.prefs.nightMode) {
-                AppCompatDelegate.MODE_NIGHT_NO -> AppCompatDelegate.MODE_NIGHT_YES
-                AppCompatDelegate.MODE_NIGHT_YES -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                else -> AppCompatDelegate.MODE_NIGHT_NO
-            }
-            app.prefs.nightMode = nextPref
-            val effective = resolveEffectiveNightMode(nextPref)
-            AppCompatDelegate.setDefaultNightMode(effective)
-            recreate()
+            // 深/浅只有一份真值（ThemePrefs），这里只是把它翻一下；入口页、HiCar、CarPlay
+            // 下次进去就是同一套颜色，不再各存一份。
+            val next = !ThemePrefs.dark
+            ThemePrefs.save(this, next)
+            renderedDark = next
+            val target = nightModeOf(next)
+            app.prefs.nightMode = target
+            AppCompatDelegate.setDefaultNightMode(target)
         }
 
         btnRefreshPin.setOnClickListener {
@@ -640,6 +648,11 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
 
         swCompat10.setOnCheckedChangeListener { _, isChecked ->
             app.carLinkManager.setProtocolCompat10(isChecked)
+        }
+
+        swForceUdpRtp.setOnCheckedChangeListener { _, isChecked ->
+            app.prefs.forceUdpRtp = isChecked
+            app.carLinkManager.appendLog("视频 RTP 承载 -> ${if (isChecked) "UDP(调试)" else "自动/小米TCP"}")
         }
 
         swAutoStartOnBoot.setOnCheckedChangeListener { _, isChecked ->

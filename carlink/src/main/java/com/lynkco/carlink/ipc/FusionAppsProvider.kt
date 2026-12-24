@@ -21,13 +21,23 @@ import java.io.FileNotFoundException
  */
 class FusionAppsProvider : ContentProvider() {
 
-    private val matcher = UriMatcher(UriMatcher.NO_MATCH).apply {
-        addURI(AUTHORITY, "state", CODE_STATE)
-        addURI(AUTHORITY, "apps", CODE_APPS)
-        addURI(AUTHORITY, "icon/#", CODE_ICON)
-    }
+    /**
+     * authority 不再写死为上游的 `com.lynkco.carlink.fusion`：合并包（`com.carhub.link`）和上游
+     * 独立 LynkcoCarLink（`com.lynkco.carlink`）如果同时装着，两个 APK 声明同一个 authority 会被
+     * 系统以 `INSTALL_FAILED_CONFLICTING_PROVIDER` 拒绝安装（表现为“已被占用”）。
+     * 这里改为按 applicationId 派生，两边就能共存。
+     */
+    private var authority: String = ""
 
-    override fun onCreate(): Boolean = true
+    private val matcher = UriMatcher(UriMatcher.NO_MATCH)
+
+    override fun onCreate(): Boolean {
+        authority = context?.packageName ?: DEFAULT_PACKAGE
+        matcher.addURI(authority, "state", CODE_STATE)
+        matcher.addURI(authority, "apps", CODE_APPS)
+        matcher.addURI(authority, "icon/#", CODE_ICON)
+        return true
+    }
 
     override fun query(
         uri: Uri,
@@ -122,9 +132,15 @@ class FusionAppsProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     companion object {
-        const val AUTHORITY = "com.lynkco.carlink.fusion"
-        val URI_STATE: Uri = Uri.parse("content://$AUTHORITY/state")
-        val URI_APPS: Uri = Uri.parse("content://$AUTHORITY/apps")
+        private const val DEFAULT_PACKAGE = "com.carhub.link"
+        private const val AUTHORITY_SUFFIX = ".carlink.fusion"
+
+        /** 与清单里的 `${applicationId}.carlink.fusion` 保持一致的运行时派生值。 */
+        internal fun authorityOf(context: Context): String = context.packageName + AUTHORITY_SUFFIX
+
+        fun stateUri(context: Context): Uri = Uri.parse("content://${authorityOf(context)}/state")
+        fun appsUri(context: Context): Uri = Uri.parse("content://${authorityOf(context)}/apps")
+
         const val ACTION_FUSION_STATE_CHANGED = "com.lynkco.carlink.ACTION_FUSION_STATE_CHANGED"
         const val ACTION_LAUNCH_FUSION_APP = "com.lynkco.carlink.ACTION_LAUNCH_FUSION_APP"
         const val EXTRA_APP_ID = "extra_app_id"
@@ -151,8 +167,8 @@ class FusionAppsProvider : ContentProvider() {
 
         fun notifyUpdated(context: Context, connected: Boolean, appCount: Int) {
             runCatching {
-                context.contentResolver.notifyChange(URI_STATE, null)
-                context.contentResolver.notifyChange(URI_APPS, null)
+                context.contentResolver.notifyChange(stateUri(context), null)
+                context.contentResolver.notifyChange(appsUri(context), null)
             }
             val intent = Intent(ACTION_FUSION_STATE_CHANGED).apply {
                 putExtra("connected", connected)

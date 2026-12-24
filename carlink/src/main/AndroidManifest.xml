@@ -99,7 +99,7 @@
 
         <provider
             android:name=".ipc.FusionAppsProvider"
-            android:authorities="com.lynkco.carlink.fusion"
+            android:authorities="${applicationId}.carlink.fusion"
             android:exported="true" />
 
         <service

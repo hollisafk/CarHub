@@ -130,6 +130,11 @@ class CarLinkPrefs(context: Context) {
         get() = sp.getBoolean(KEY_PROTOCOL_COMPAT_10, false)
         set(value) = sp.edit().putBoolean(KEY_PROTOCOL_COMPAT_10, value).apply()
 
+    /** 视频 RTP 承载调试开关：默认按手机品牌（小米/Redmi/POCO 走 RFC4571 TCP），开启后强制 UDP */
+    var forceUdpRtp: Boolean
+        get() = sp.getBoolean(KEY_FORCE_UDP_RTP, false)
+        set(value) = sp.edit().putBoolean(KEY_FORCE_UDP_RTP, value).apply()
+
     /** 开机自启：车机上电/启动完成自动拉起服务与界面（双写 DE 设备保护存储，兼容 FBE 加密车机） */
     var autoStartOnBoot: Boolean
         get() = sp.getBoolean(KEY_AUTO_START_ON_BOOT, false)
@@ -212,6 +217,7 @@ class CarLinkPrefs(context: Context) {
         private const val KEY_CLUSTER_OFFSET_Y = "cluster_offset_y"
         private const val KEY_CLUSTER_VIGNETTE = "cluster_vignette"
         private const val KEY_PROTOCOL_COMPAT_10 = "protocol_compat_10"
+    private const val KEY_FORCE_UDP_RTP = "force_udp_rtp"
         private const val KEY_AUTO_START_ON_BOOT = "auto_start_on_boot"
         private const val KEY_NIGHT_MODE = "night_mode"
         private const val KEY_IMMERSIVE_FULLSCREEN = "immersive_fullscreen"

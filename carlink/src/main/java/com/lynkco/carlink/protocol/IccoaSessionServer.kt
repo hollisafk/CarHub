@@ -25,6 +25,11 @@ class IccoaSessionServer(
     private val carConfigProvider: () -> IccoaProto.CarConfigSpec,
     private val pinProvider: () -> String,
     private val protocolCompat10Provider: () -> Boolean = { false },
+    /**
+     * 是否在 AUTH 应答里回显手机自己声明的协议版本（例如 CarWith 4.x 的 1793 = 1.7），
+     * 而不是统一压到 1.5(1281)。1.x 老机型对这个不敏感，新机型可能靠它决定要不要起编码器。
+     */
+    private val echoPhoneVersionProvider: () -> Boolean = { true },
     private val hasPairedPhoneProvider: () -> Boolean = { true },
     private val authKeyPair: java.security.KeyPair = IccoaCrypto.generateEcKeyPair(),
     private val onLog: (String) -> Unit,
@@ -457,7 +462,7 @@ class IccoaSessionServer(
                         val screenInfo = "${cfg.screenWidth}_${cfg.screenHeight}_${cfg.dpi}_${cfg.videoWidth}_${cfg.videoHeight}"
                         val negotiatedVer = selectAuthProtocolVersion(
                             phoneVersion = authReq.version,
-                            protocolCompat10 = compat10,
+                            protocolCompat10 = compat10 && !echoPhoneVersionProvider(),
                         )
                         val authWorkModes = selectAuthWorkMode(
                             phoneWorkModes = authReq.workModes,

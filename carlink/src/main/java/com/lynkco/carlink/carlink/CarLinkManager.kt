@@ -81,13 +81,18 @@ class CarLinkManager(
                 (sessionServer.lastPhoneWorkModes and IccoaProto.WorkModes.MULTI_SCREEN_FUSION_2_0) != 0
         },
         useTcpRtpProvider = {
-            shouldUseTcpRtp(
-                manufacturer = bleServer.lastPhoneManufacturer,
-                model = bleServer.lastPhoneModel,
-                productName = sessionServer.lastAuthProductName,
-            )
+            if (prefs.forceUdpRtp) {
+                false
+            } else {
+                shouldUseTcpRtp(
+                    manufacturer = bleServer.lastPhoneManufacturer,
+                    model = bleServer.lastPhoneModel,
+                    productName = sessionServer.lastAuthProductName,
+                )
+            }
         },
         primaryFpsProvider = { prefs.fps },
+        dumpDirProvider = { context.getExternalFilesDir(null) },
         onLog = { appendLog(it) },
         onStreamState = { active ->
             if (active) {
