@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.0.5（6）
+
+合并包里 CarLink 入口点击闪退的修复，以及桌面图标被库模块盖掉的问题。
+
+- CarLink 前台服务通知的 `PendingIntent` 补 `FLAG_IMMUTABLE`（合并包 targetSdk 36，Android 12+ 强制要求，
+  原来只有 `FLAG_UPDATE_CURRENT`，一点就 `IllegalArgumentException`）。
+- CarLink 前台服务补 `foregroundServiceType="connectedDevice"`，`startForeground` 在 Android 14+ 走三参重载
+  （否则 `MissingForegroundServiceTypeException`）。
+- 删除 `carlink` 模块自带的 `mipmap-anydpi-v26/ic_launcher.xml` 与各密度 `ic_launcher.png`：Android 8.0+ 上
+  自适应图标优先级高于 app 模块的 png，会把「蓝绿双环 + 手机」的设计图标替换成旧深蓝屏幕图形。
+
+
 ## 1.0.4（5）
 
 无线投屏的音频抗卡顿与 2.4G 共存。原来「一有视频就不给音乐垫缓冲」，加上 10ms 见底就 pause+flush，

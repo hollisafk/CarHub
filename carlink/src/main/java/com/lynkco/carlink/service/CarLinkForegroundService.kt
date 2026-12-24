@@ -29,7 +29,19 @@ class CarLinkForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(NOTIF_ID, buildNotification())
+        // 合并包的 targetSdk 是 36：安卓 14 起前台服务必须带类型，否则 startForeground 直接抛
+        // MissingForegroundServiceTypeException。这台服务干的是蓝牙 + Wi-Fi 直连，归 connectedDevice，
+        // 清单里也写了 android:foregroundServiceType="connectedDevice"。低版本仍用两参重载。
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIF_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
         val app = LynkcoCarLinkApp.app
         app.clusterController.startMonitoring()
         app.carLinkManager.ensureStarted()
@@ -70,11 +82,15 @@ class CarLinkForegroundService : Service() {
             )
             nm.createNotificationChannel(ch)
         }
+        // 合并包的 targetSdk 是 36，安卓 12 起建 PendingIntent 必须显式声明可变性，否则服务一建就崩。
+        // 这个通知只是「点回本应用」，不需要可变，用 FLAG_IMMUTABLE（安卓 6.0 起才有该常量）。
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         val pi = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT,
+            flags,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Lynk&Co CarLink 运行中")
