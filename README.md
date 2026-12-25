@@ -4,16 +4,17 @@ CarHub 是面向 Android 车机的 **HiCar / CarPlay / CarLink 接收端**，将
 
 > CarHub 是社区衍生与整合项目，并非 Apple、华为、OpenHC、DiPlay、领克、吉利或任何车企的官方产品，也未获得其认可。CarPlay、HiCar、CarLink 及相关商标归其各自权利人所有。
 
-## 上游来源与许可
+## 来源与许可
 
-CarHub 基于以下开源项目整合开发：
+CarHub 由三套接收端整合而来，各自来源如下：
 
-| 上游项目 | 在 CarHub 中的来源 | 许可 |
-| --- | --- | --- |
-| [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) | HiCar 接收端；本仓库沿用 `android4-support` 分支，并以 `0.3.9-android4` 为同步基线 | GPL-3.0 |
-| [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) | CarPlay 接收端及其协议实现 | GPL-3.0 |
+| 接收端 | 来源 | 在 CarHub 中的形态 | 许可 |
+| --- | --- | --- | --- |
+| HiCar | [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) `android4-support` 分支，同步基线 `0.3.9-android4`（上游 `280e052`） | `app`、`core:*`、`platform` 等模块 | GPL-3.0 |
+| CarPlay | [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) | `diplay`、`diplay-shared` 模块 | GPL-3.0 |
+| CarLink（安卓手机互联） | [Bigcaibird/lynkco-carlink](https://github.com/Bigcaibird/lynkco-carlink)（领克 820A ICCOA 2.0/3.0 无线手机互联；原 `legacy-api22` 工程，包名 `com.lynkco.carlink`） | `carlink` 库模块，1.0.3 并入合并版；1.0.7–1.0.19 补齐 CarWith 4.x 音视频通路 | [CC BY-NC-SA 4.0](carlink/LICENSE)（仅非商业使用，须署名并以相同方式共享） |
 
-本仓库负责将多套接收端整合为一个应用，并维护 CarHub 自身的构建、界面与兼容性改动。上游原有版权与许可声明按项目要求保留。具体的 OpenHC 衍生修改见 [FORK_NOTES.md](FORK_NOTES.md)；依赖及移植代码声明见 [第三方声明](docs/THIRD_PARTY_NOTICES.md)。项目整体采用 [GPL-3.0-only](LICENSE)。
+其中 `carlink` 模块沿用上游 **CC BY-NC-SA 4.0**，不随合并改为 GPL-3.0；其余代码采用 [GPL-3.0-only](LICENSE)。两者许可条款不同，分发或二次开发时请分别遵守。本仓库负责将三套接收端整合为一个应用，并维护 CarHub 自身的构建、界面与兼容性改动，上游原有版权与许可声明按项目要求保留。具体的 OpenHC 衍生修改见 [FORK_NOTES.md](FORK_NOTES.md)；移植代码与第三方依赖声明见 [第三方声明](docs/THIRD_PARTY_NOTICES.md)。
 
 ## 功能概览
 
@@ -28,7 +29,7 @@ CarHub 基于以下开源项目整合开发：
 
 ## 下载与安装
 
-从[本仓库 Releases](https://github.com/hollisafk/CarHub/releases/latest)下载 APK。切换自 OpenHC、DiPlay 或其他签名不同的版本时，需要先卸载旧应用；卸载会清除旧应用本地数据。同签名的 CarHub 后续版本可直接覆盖安装。
+从[本仓库 Releases](https://github.com/hollisafk/CarHub/releases/latest)下载 APK。切换自 OpenHC、DiPlay、CarLink 独立包或其他签名不同的版本时，需要先卸载旧应用；卸载会清除旧应用本地数据。同签名的 CarHub 后续版本可直接覆盖安装（构建号须高于已安装版本，降级安装需先卸载）。
 
 安装后按界面提示选择并启动所需的接收功能，并在系统弹窗中授予相应权限。连接方式及配对流程请以应用内提示为准。
 
@@ -52,4 +53,10 @@ CarHub 基于以下开源项目整合开发：
 
 ## 致谢
 
-感谢 [OpenHC](https://github.com/LinkeZhang/OpenHC)、[DiPlay](https://github.com/shihabal3amri/DiPlay) 及其贡献者的开源工作。另有移植代码和第三方依赖，详见[第三方声明](docs/THIRD_PARTY_NOTICES.md)。
+感谢三套接收端上游的作者与贡献者：
+
+- [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) —— HiCar 接收端及安卓 4.x 兼容适配；
+- [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) —— CarPlay 接收端及其协议实现；
+- [Bigcaibird/lynkco-carlink](https://github.com/Bigcaibird/lynkco-carlink) 及其作者 Bigcaibird —— 领克/吉利 CarLink（ICCOA 2.0/3.0）无线手机互联接收端。
+
+也感谢 OpenHarmony（设备认证移植）、Bouncy Castle、ZXing、Linux `btrtl` 固件等开源社区贡献，具体清单见[第三方声明](docs/THIRD_PARTY_NOTICES.md)与[固件说明](diplay-shared/src/main/java/com/shilapi/xcertplay/usbbt/FIRMWARE.md)。
