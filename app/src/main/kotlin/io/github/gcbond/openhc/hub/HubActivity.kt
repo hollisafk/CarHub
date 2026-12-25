@@ -104,7 +104,7 @@ class HubActivity : Activity() {
         })
         titles.addView(TextView(this).apply {
             text = if (showingSettings) {
-                "两个接收端共用的选项"
+                "三个接收端共用的选项"
             } else {
                 "HiCar + CarPlay + CarLink · 任选一个开始"
             }
@@ -234,9 +234,9 @@ class HubActivity : Activity() {
         })
         texts.addView(TextView(this).apply {
             text = if (BluetoothPrefs.external(this@HubActivity)) {
-                "当前：外置 USB 蓝牙接收器（两端共用）"
+                "当前：外置 USB 蓝牙接收器（三端共用）"
             } else {
-                "当前：车机自带蓝牙（两端共用）"
+                "当前：车机自带蓝牙（三端共用）"
             }
             setTextColor(Brand.Sub)
             textSize = 11.5f
