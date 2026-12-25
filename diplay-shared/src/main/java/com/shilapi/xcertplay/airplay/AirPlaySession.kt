@@ -68,8 +68,11 @@ class AirPlaySession(
 
     private val handshakeIdleTimeoutMillis: Int = 0,
 ) : Closeable {
-    internal val pairSetup = PairSetup(identity, pairings)
-    internal val pairVerify = PairVerify(identity, pairings)
+    private val accessoryPairingId: String =
+        config.accessoryPairingIdentifier?.takeIf { it.isNotBlank() } ?: identity.pairingId
+
+    internal val pairSetup = PairSetup(identity, pairings, accessoryPairingId)
+    internal val pairVerify = PairVerify(identity, pairings, accessoryPairingId)
     internal var cipher: ControlCipher? = null
     internal var encBuf = ByteArray(0)
     internal var deviceBtMac = ""
@@ -504,10 +507,18 @@ class AirPlaySession(
                 headers = mapOf("Content-Type" to PAIRING_CONTENT_TYPE),
                 body = pairSetup.handle(request.body),
             )
-            path.endsWith("/pair-verify") -> RtspMessage.Response(
-                headers = mapOf("Content-Type" to PAIRING_CONTENT_TYPE),
-                body = pairVerify.handle(request.body),
-            )
+            path.endsWith("/pair-verify") -> {
+                // 握手诊断：把上行/下行原始 TLV 打出来，iPhone 中途挂断时能直接看出它在等什么。
+                val response = pairVerify.handle(request.body)
+                debugLog(
+                    "airplay pair-verify req=${request.body.toHexPreview()} " +
+                        "rsp=${response.toHexPreview()} verified=${pairVerify.isVerified}",
+                )
+                RtspMessage.Response(
+                    headers = mapOf("Content-Type" to PAIRING_CONTENT_TYPE),
+                    body = response,
+                )
+            }
             path.endsWith("/auth-setup") -> {
                 val body = mfi?.let { MfiSapAuthSetup.handle(request.body, it) }
                 if (body == null) RtspMessage.Response(status = 400)
@@ -1109,6 +1120,10 @@ internal fun safeClose(datagramSocket: DatagramSocket?) {
 
 private fun ByteArray.toHex(): String =
     joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+/** 诊断用：最多打 96 字节，够看清 TLV 结构又不至于把日志刷爆。 */
+private fun ByteArray.toHexPreview(limit: Int = 96): String =
+    if (size <= limit) toHex() else take(limit).toByteArray().toHex() + "…(${size}B)"
 
 private fun asMap(value: Any?): Map<String, Any?>? {
     val map = value as? Map<*, *> ?: return null

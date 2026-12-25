@@ -39,6 +39,13 @@ class MergedApp : OpenHcApp() {
         ) {
             io.github.gcbond.openhc.usb.UsbBluetooth.stop()
         }
+        // CarLink 那侧（只借 dongle 做 BLE 广播 + GATT 服务端）：它把活着的实例挂在
+        // DongleBleDiscovery.activeStop 上，别的入口要抢 dongle 时从这里真的停掉。
+        io.github.gcbond.openhc.common.UsbDongleLease.register(
+            io.github.gcbond.openhc.common.UsbDongleLease.CARLINK,
+        ) {
+            com.lynkco.carlink.protocol.DongleBleDiscovery.activeStop?.invoke()
+        }
     }
 
     /**

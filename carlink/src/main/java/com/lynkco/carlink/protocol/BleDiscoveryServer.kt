@@ -39,7 +39,7 @@ class BleDiscoveryServer(
     private val wifiInfoProvider: (phoneManufacturer: String) -> JSONObject,
     private val carNameProvider: () -> String = { "Lynk&Co 820A" },
     private val protocolCompat10Provider: () -> Boolean = { false },
-) {
+) : BleDiscovery {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
 
@@ -48,22 +48,22 @@ class BleDiscoveryServer(
     private var serialByte: Int = 1
 
     @Volatile
-    var currentPin: String = generatePin()
+    override var currentPin: String = generatePin()
         private set
 
     @Volatile
-    var lastReconnectZeroPin: Boolean = false
+    override var lastReconnectZeroPin: Boolean = false
         private set
 
     @Volatile
-    var lastPhoneManufacturer: String = ""
+    override var lastPhoneManufacturer: String = ""
         private set
 
     @Volatile
-    var lastPhoneModel: String = ""
+    override var lastPhoneModel: String = ""
         private set
 
-    val effectiveAuthPin: String
+    override val effectiveAuthPin: String
         get() = if (lastReconnectZeroPin) "000000" else currentPin
 
     @Volatile
@@ -77,8 +77,11 @@ class BleDiscoveryServer(
     private var lastAdvertiseStartAt = 0L
 
     /** 广播是否已经在跑（给上层做「别重复重启」判断，重复 start 只会拿到 code=3 ALREADY_STARTED）。 */
-    val advertisingRunning: Boolean
+    override val advertisingRunning: Boolean
         get() = isAdvertising
+
+    /** 系统蓝牙这条路没有「起不来就退回」的语义，永远不回调。 */
+    override var onUnavailable: ((String) -> Unit)? = null
 
     /**
      * 广播启动是异步的：刚 start 完 [isAdvertising] 还是 false，这时如果上层又踢一次
@@ -138,12 +141,12 @@ class BleDiscoveryServer(
             }
             isAdvertising = false
             lastAdvertiseError = errorCode
-            onLog("BLE Advertise failed code=$errorCode (expected on AVD without BLE hardware)")
+            onLog("BLE Advertise failed code=$errorCode")
         }
     }
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    override fun start() {
         active = true
         pausedForSession = false
         currentPin = generatePin()
@@ -171,14 +174,14 @@ class BleDiscoveryServer(
         }, 1200L)
     }
 
-    fun pauseForActiveSession() {
+    override fun pauseForActiveSession() {
         pausedForSession = true
         mainHandler.removeCallbacks(watchdog)
         stopAdvertiseInternal()
         onLog("BLE paused for active session (advertising stopped, GATT server kept)")
     }
 
-    fun resumeAfterSession() {
+    override fun resumeAfterSession() {
         pausedForSession = false
         onLog("BLE resume after session: active=$active")
         if (active) {
@@ -186,7 +189,7 @@ class BleDiscoveryServer(
         }
     }
 
-    fun restartAdvertise(regeneratePin: Boolean = true) {
+    override fun restartAdvertise(regeneratePin: Boolean) {
         if (advertiseStartPending()) {
             onLog("BLE restartAdvertise skipped: previous start still in flight")
             return
@@ -208,7 +211,7 @@ class BleDiscoveryServer(
     }
 
     @SuppressLint("MissingPermission")
-    fun stop() {
+    override fun stop() {
         active = false
         onLog("BLE stop")
         mainHandler.removeCallbacks(watchdog)
@@ -314,6 +317,12 @@ class BleDiscoveryServer(
 
     @SuppressLint("MissingPermission")
     private fun startAdvertiseInternal() {
+        // 已经有一路广播在跑就直接复用；重复 start 会撞 ADVERTISE_FAILED_TOO_MANY_ADVERTISERS(2)
+        // 并让控制器里的广播实例越积越多，手机端反而扫不到车机。
+        if (isAdvertising && !advertiseStartPending()) {
+            onLog("BLE Advertise skip: already advertising (pin=$currentPin)")
+            return
+        }
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter: BluetoothAdapter? = try { bm?.adapter } catch (t: Throwable) {
             onLog("BLE advertiser adapter access failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -530,7 +539,7 @@ class BleDiscoveryServer(
         onLog("BLE pushed ServerConnectionInfo (${payload.size}B, ok=$ok, cccdEnabled=$cccd, props=0x${Integer.toHexString(char.properties)}) -> ${device.address}")
     }
 
-    fun diagnosticSnapshot(): String = buildString {
+    override fun diagnosticSnapshot(): String = buildString {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         appendLine("active=$active pausedForSession=$pausedForSession isAdvertising=$isAdvertising")
         appendLine("nearbyPermissions=${nearbyPermissionState()}")

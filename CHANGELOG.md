@@ -1,5 +1,35 @@
 # 更新记录
 
+## 1.0.0（1）
+
+重新发布的合并版首发版本：一个安装包同时包含 HiCar、CarPlay 与 CarLink 三套接收端，版本号与云端 Release 对齐为 1.0.0（构建号 1）。
+
+安装包体积从 9.7 MB 压缩到 **5.01 MB**：
+
+- release 开启 R8 裁剪与资源裁剪（只裁剪不混淆，保留隐藏 API 反射与 JNI 入口，规则见 `app/proguard-rules.pro`），dex 从 7.9 MB 降到 2.0 MB；
+- 只保留中英文资源，剔除 AndroidX 带入的 60 多种语言；
+- 打包排除 `META-INF/versions/**` 与 BouncyCastle 后量子查表数据（`org/bouncycastle/pqc/**`）、协程调试探针与 Kotlin IDE 元数据；
+- 静音占位音频 `empty.mp3`（仅用于占住媒体音频焦点）从 7.37 秒缩到 0.42 秒，省约 153 KB。
+
+本次同时包含原 1.0.20 的功能与修复：
+
+CarLink 的 BLE 发现层可以长在外置 USB 蓝牙（dongle）上，与 HiCar 共用首页公共设置里的「外置蓝牙」开关。
+
+- 抽出通用 ATT 引擎 `platform/usbbt/AttServer`（支持 16 位 / 128 位 UUID、CCCD、Notification / Indication、
+  Read By Group Type 按规范带分组结束句柄），原来 nearby 的实现包成 `NearbyGattProfile`，行为与旧版逐字节一致。
+- 新增 `UsbBtBleEndpoint` / `UsbBtHost(attProfileFactory)` / `UsbBtController.startLeAdvertising(adv, scanResponse)`：
+  起自建 HCI 栈、挂 GATT profile、开 / 停传统广播，供 CarLink 直接使用。
+- CarLink 侧新增 `BleDiscovery` 接口 + `BleDiscoveryRouter` 选路：公共设置选「外置蓝牙」走 dongle，否则走系统蓝牙；
+  两条通道对外行为（广播字节、配对码节奏、60 秒看门狗、ClientInfo 解析）保持一致。
+- `DongleBleDiscovery`：找 dongle → 查 USB 授权 → 抢 `UsbDongleLease(CARLINK)` → 后台起栈 → 主线程开广播；
+  广播数据（Flags + 0xFCFB + 车机信息 Service Data）与扫描响应（车机名）按系统栈空口字节手拼，
+  `carId` 用 dongle 自身地址（否则手机回连会打到系统蓝牙芯片）。
+- 外置通道起不来（没插 dongle / 没 USB 权限 / claim 失败）自动退回系统蓝牙，不会出现「开了外置蓝牙反而搜不到车机」；
+  CarLink 页底部提示行显示当前通道：`BLE：外置蓝牙 / 车机蓝牙（外置不可用）`。
+- 顺带修掉 CarLink 页残留的 `选择 Lynk&Co 820A` 文案。
+- 新增单测 `CarlinkGattProfileTest`（9 例）：服务发现两种 UUID 宽度、特征声明 21 字节、ServerConnInfo 读、
+  ClientInfo 普通写与 prepare/execute 重组、CCCD 开关、广播字节布局。
+
 ## 1.0.6（7）
 
 CarLink 在高版本安卓上「手机不弹窗 / 弹窗了输码也连不上」的根因是运行时权限没申请，两个都补上。

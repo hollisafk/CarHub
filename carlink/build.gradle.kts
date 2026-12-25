@@ -51,6 +51,8 @@ android {
 
 dependencies {
     implementation(project(":common"))
+    // 外置 USB 蓝牙（BLE 广播 + 裸 ATT/GATT 服务端）走合并版自建的 HCI 栈。
+    implementation(project(":platform"))
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

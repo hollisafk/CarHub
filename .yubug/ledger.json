@@ -9,8 +9,8 @@
       "node": "HEAD",
       "type": "major",
       "branch": "main",
-      "note": "CarHub 首个对外版本：安卓车机 CarPlay / HiCar 接收端，内置连接参数，已完成真机安装与无线回连验证",
-      "tech_note": "从 OpenHC android4-support 与 DiPlay Lite 合并衍生；minSdk 16 / compileSdk 36 / versionCode 1 / versionName 1.0.0；release 签名 CN=OpenHC DiPlay Merged；连接参数与签名凭据仅本机注入，不进仓库，但已打进发布安装包；版本号体系与云端发布对齐，构建号从 1 起算，后续发版须单调递增",
+      "note": "CarHub 重新发布的 v1.0.0：安卓车机 HiCar / CarPlay / CarLink 三端合并版，内置连接参数，安装包压缩至 5.01 MB",
+      "tech_note": "从 OpenHC android4-support、DiPlay Lite 与 LynkcoCarLink 合并衍生；minSdk 16 / compileSdk 36 / versionCode 1 / versionName 1.0.0；release 签名 CN=OpenHC DiPlay Merged；连接参数与签名凭据仅本机注入，不进仓库，但已打进发布安装包；release 开启 R8 裁剪与资源裁剪（不混淆）、localeFilters=zh/en、排除 META-INF/versions/** 与 bouncycastle pqc、静音占位音频精简；版本号体系与云端发布对齐，构建号从 1 起算，后续发版须单调递增",
       "note_revisions": [],
       "release": "https://github.com/hollisafk/CarHub/releases/tag/v1.0.0"
     }

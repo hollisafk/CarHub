@@ -23,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import io.github.gcbond.openhc.common.BluetoothPrefs
 import io.github.gcbond.openhc.common.ThemePrefs
 import com.lynkco.carlink.LynkcoCarLinkApp
 import com.lynkco.carlink.R
@@ -179,6 +180,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
             try { contentResolver.unregisterContentObserver(it) } catch (_: Throwable) {}
         }
         nightModeObserver = null
+        if (isFinishing) releaseDongle()
         super.onDestroy()
     }
 
@@ -246,6 +248,12 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     override fun onResume() {
         super.onResume()
         ImmersiveHelper.apply(this, app.prefs.immersiveFullscreen)
+        // 外置蓝牙归公共管理器统一排号：进 CarLink 就先拿到 dongle（顺带把 HiCar / CarPlay
+        // 那侧的栈真停掉），别再让两套栈各自 claimInterface 互相踢。
+        // 走系统蓝牙时（公共设置里没开外置蓝牙）不要抢，否则会把正在用的另一入口白掐掉。
+        if (BluetoothPrefs.external(this)) {
+            io.github.gcbond.openhc.common.ExternalBtHub.acquire(io.github.gcbond.openhc.common.ExternalBtHub.CARLINK)
+        }
         app.clusterController.startMonitoring()
         app.carLinkManager.ensureStarted()
         app.carLinkManager.ensureWirelessReady()
@@ -259,7 +267,19 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
 
     override fun onStop() {
         app.carLinkManager.removeListener(this)
+        // 点「‹ 首页」是 finish()，老车机上 onDestroy 不一定及时：这里就把 dongle 栈停掉、
+        // 归还外置蓝牙，别让 CarLink 在后台继续占着 USB 口和 2.4G。
+        // 只是被别的界面盖住（没有 finish）时不动，避免把正在投屏的会话掐掉。
+        if (isFinishing) releaseDongle()
         super.onStop()
+    }
+
+    /** 停掉 CarLink 的协议栈并归还外置蓝牙（幂等，重复调用无副作用）。 */
+    private fun releaseDongle() {
+        runCatching { app.carLinkManager.stop() }
+        io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
+            io.github.gcbond.openhc.common.ExternalBtHub.CARLINK,
+        )
     }
 
     override fun onStateChanged(state: CarLinkState) {
@@ -289,6 +309,8 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         tvVideoTarget.text = "当前流向：${state.videoTarget.label}" +
             if (state.activeAppName.isNotEmpty()) " (${state.activeAppName})" else ""
         tvWirelessBandBadge.text = app.carLinkManager.currentBandLabel()
+        findViewById<TextView>(R.id.tvBleChannelNote).text =
+            "已配对手机上车后将自动无感回连 · 边缘滑动可临时呼出系统栏 · BLE：${app.carLinkManager.bleChannelLabel()}"
         tvDiagSummary.text = "状态: ${state.phase.label}  |  配对码: ${state.pinCode}  |  模式: ${app.carLinkManager.effectiveVivoDesktopMode().label}  |  副屏: ${state.clusterDisplayLabel}"
         val scheme3Allowed = !app.carLinkManager.isSessionActive() || app.carLinkManager.isDualStreamSession()
         val rbFusion = findViewById<RadioButton>(R.id.rbVivoFusionMap)

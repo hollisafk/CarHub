@@ -241,6 +241,14 @@ class MainActivity : Activity() {
         try { unregisterReceiver(relayPausedReceiver) } catch (_: IllegalArgumentException) {}
         try { unregisterReceiver(usbStateReceiver) } catch (_: IllegalArgumentException) {}
         projectionView?.attachDecoder(null)
+        // 真的离开 HiCar（点「‹ 首页」/返回退出）就把 dongle 栈停掉、归还外置蓝牙，
+        // 别让它留在后台占 USB 口；只是被别的界面盖住（没 finish）时不动。
+        if (isFinishing) {
+            runCatching { io.github.gcbond.openhc.usb.UsbBluetooth.stop() }
+            io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
+                io.github.gcbond.openhc.common.ExternalBtHub.HICAR,
+            )
+        }
         super.onDestroy()
     }
 
@@ -825,6 +833,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 外置蓝牙由公共管理器排号：进 HiCar 就先拿到 dongle（把 CarPlay / CarLink 那侧
+        // 真停掉再接手）。走系统蓝牙时（公共设置里没开外置蓝牙）不抢。
+        if (io.github.gcbond.openhc.common.BluetoothPrefs.external(this)) {
+            io.github.gcbond.openhc.common.ExternalBtHub.acquire(io.github.gcbond.openhc.common.ExternalBtHub.HICAR)
+        }
         // 从桌面回来：中转端仍在持续推流，直接重新进投屏页重连 relay 拿画面，不重启中转端连接。
         if (relayPaused) {
             relayPaused = false

@@ -148,6 +148,12 @@ object UsbBluetooth {
      */
     fun autoStart(context: Context): Boolean {
         if (isReady() || busy) return false
+        // 停在首页时 dongle 谁都不占（见 ExternalBtHub.standbyOwner）：开机自启、插拔 dongle
+        // 这些自动拉起不能偷偷把 dongle 再抢回去，否则「切走了不占着」的约定就没了。
+        if (io.github.gcbond.openhc.common.ExternalBtHub.atHome) {
+            Log.i(TAG, "自动启用跳过：当前停在入口页（首页不占外置蓝牙）")
+            return false
+        }
         // 合并包里这根 dongle 正被 CarPlay 用着（常驻广播/正在投屏）时，自动启用要给正在用的那侧让位：
         // 开机自启、插拔广播都会走到这里，如果硬抢会把车主正在用的 CarPlay 掐掉。
         // 车主自己进 HiCar 页点启用（enable/start）时照常抢，那才是明确意图。

@@ -3,6 +3,8 @@ package com.shilapi.xcertplay.airplay
 class PairVerify(
     private val identity: AirPlayIdentity,
     private val pairings: PairingStore,
+    /** 对外声明的配件配对标识，必须和 iAP2 StartSession 的 deviceIdentifier 一致，默认回落到 identity.pairingId。 */
+    private val accessoryIdentifier: String = identity.pairingId,
 ) {
     data class ControlKeys(val readKey: ByteArray, val writeKey: ByteArray)
 
@@ -44,10 +46,17 @@ class PairVerify(
         val encryptionKey = AirPlayCrypto.hkdfSha512(shared, VERIFY_ENCRYPT_SALT.asciiBytes(), VERIFY_ENCRYPT_INFO.asciiBytes())
         this.encryptionKey = encryptionKey
 
-        val accessoryId = identity.pairingId.toByteArray(Charsets.UTF_8)
-        val signature = AirPlayCrypto.ed25519Sign(
-            identity.privateKey,
-            concatBytes(pair.publicKey, accessoryId, clientEphemeralPublicKey),
+        val accessoryId = accessoryIdentifier.toByteArray(Charsets.UTF_8)
+        val signed = concatBytes(pair.publicKey, accessoryId, clientEphemeralPublicKey)
+        val signature = AirPlayCrypto.ed25519Sign(identity.privateKey, signed)
+        // 自检：用我们对外公布的公钥验证自己刚签的名。若为 false，说明 identity 公私钥不成对，
+        // iPhone 拿 0x4301 里的 publicKey 验签必然失败并立刻断开（现象就是只发 pair-verify、从不发 m3）。
+        val selfCheck = AirPlayCrypto.ed25519Verify(identity.publicKey, signed, signature)
+        android.util.Log.i(
+            "xcertplay-airplay",
+            "pair-verify m2 selfCheck=$selfCheck accessoryId=$accessoryIdentifier " +
+                "identityPub=${identity.publicKeyHex} " +
+                "privLen=${identity.privateKey.size} pubLen=${identity.publicKey.size}",
         )
         val sub = Tlv8Codec.encode(
             listOf(

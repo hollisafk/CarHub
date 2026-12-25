@@ -943,6 +943,7 @@ class CarPlayController(
             device?.address?.let(rememberWirelessBluetoothAddress)
             val wirelessAirPlayConfig = airPlayConfig.copy(
                 deviceId = deviceIdentifier,
+                accessoryPairingIdentifier = deviceIdentifier,
                 btMac = hostBluetoothMac,
             )
 
@@ -4051,7 +4052,10 @@ class CarPlayController(
         )
         onStatus(CarPlayStatus.WaitingForPairedIphone)
 
-        val wirelessAirPlayConfig = airPlayConfig.copy(deviceId = deviceIdentifier)
+        val wirelessAirPlayConfig = airPlayConfig.copy(
+            deviceId = deviceIdentifier,
+            accessoryPairingIdentifier = deviceIdentifier,
+        )
         var effectiveConfig = wirelessAirPlayConfig
         onStatus(CarPlayStatus.AttachingNetwork)
         val server = AirPlayTcpServer()

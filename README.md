@@ -1,8 +1,8 @@
 # CarHub
 
-CarHub 是面向 Android 车机的 **CarPlay / HiCar 接收端**，将 CarPlay 与 HiCar 接收功能整合在同一个安装包中。应用包名为 `com.carhub.link`，最低安装版本为 Android 4.1（API 16）。
+CarHub 是面向 Android 车机的 **HiCar / CarPlay / CarLink 接收端**，将三套接收功能整合在同一个安装包中。应用包名为 `com.carhub.link`，最低安装版本为 Android 4.1（API 16）。
 
-> CarHub 是社区衍生与整合项目，并非 Apple、华为、OpenHC、DiPlay 或任何车企的官方产品，也未获得其认可。CarPlay、HiCar 及相关商标归其各自权利人所有。
+> CarHub 是社区衍生与整合项目，并非 Apple、华为、OpenHC、DiPlay、领克、吉利或任何车企的官方产品，也未获得其认可。CarPlay、HiCar、CarLink 及相关商标归其各自权利人所有。
 
 ## 上游来源与许可
 
@@ -13,14 +13,16 @@ CarHub 基于以下开源项目整合开发：
 | [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) | HiCar 接收端；本仓库沿用 `android4-support` 分支，并以 `0.3.9-android4` 为同步基线 | GPL-3.0 |
 | [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) | CarPlay 接收端及其协议实现 | GPL-3.0 |
 
-本仓库负责将两套接收端整合为一个应用，并维护 CarHub 自身的构建、界面与兼容性改动。上游原有版权与许可声明按项目要求保留。具体的 OpenHC 衍生修改见 [FORK_NOTES.md](FORK_NOTES.md)；依赖及移植代码声明见 [第三方声明](docs/THIRD_PARTY_NOTICES.md)。项目整体采用 [GPL-3.0-only](LICENSE)。
+本仓库负责将多套接收端整合为一个应用，并维护 CarHub 自身的构建、界面与兼容性改动。上游原有版权与许可声明按项目要求保留。具体的 OpenHC 衍生修改见 [FORK_NOTES.md](FORK_NOTES.md)；依赖及移植代码声明见 [第三方声明](docs/THIRD_PARTY_NOTICES.md)。项目整体采用 [GPL-3.0-only](LICENSE)。
 
 ## 功能概览
 
-- 在同一应用中使用 CarPlay 与 HiCar 接收功能。
+- 在同一应用中使用 HiCar、CarPlay 与 CarLink 三套接收功能，首页可选其一，同一时刻只开一个。
 - HiCar 支持有线与无线连接；包含车机端投屏、音频与输入相关功能。
-- 支持兼容设备上的外置 USB 蓝牙连接方案；适配能力取决于车机、USB 接口与蓝牙适配器。
-- 提供面向车机使用的界面与连接设置。
+- CarPlay 支持兼容设备上的有线与无线连接。
+- CarLink（安卓手机互联，ICCOA 接收端）只走无线（BLE + Wi-Fi P2P），需 Android 5.1（API 22）及以上车机。
+- 支持兼容设备上的外置 USB 蓝牙连接方案，三端可共用首页公共设置里的「外置蓝牙」开关；适配能力取决于车机、USB 接口与蓝牙适配器。
+- 提供面向车机使用的界面与连接设置，深/浅主题三端统一。
 
 具体功能和硬件兼容性以实际设备测试为准。最低 Android 版本表示安装门槛，不代表所有 Android 4.1 及以上设备均已验证。
 

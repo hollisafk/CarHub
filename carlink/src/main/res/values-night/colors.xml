@@ -37,4 +37,6 @@
     <!-- Floating Dock -->
     <color name="oem_dock_bg">#E6121824</color>
     <color name="oem_dock_border">#38445A</color>
+
+    <!-- 二维码底板：夜里也得是白的，不然相机扫不出来。 -->
 </resources>

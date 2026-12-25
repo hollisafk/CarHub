@@ -249,7 +249,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="① 开启手机蓝牙与 Wi-Fi   ·   ② 选择 Lynk&amp;Co 820A   ·   ③ 输入配对码自动投屏"
+                    android:text="① 开启手机蓝牙与 Wi-Fi   ·   ② 在手机列表里选中本车机   ·   ③ 输入下方配对码自动投屏"
                     android:textColor="@color/oem_text_sub"
                     android:textSize="@dimen/ui_body_text" />
 
@@ -303,6 +303,7 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvBleChannelNote"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"

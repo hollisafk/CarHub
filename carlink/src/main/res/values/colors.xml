@@ -29,6 +29,8 @@
     <color name="oem_danger_soft">#FEF2F2</color>
     <color name="oem_danger_border">#FECACA</color>
 
+    <!-- 二维码底板：深浅两套主题都必须是白的（扫码要有静区），所以不跟主题走。 -->
+
     <!-- Button Surfaces -->
     <color name="oem_btn_secondary_bg">#F1F5F9</color>
     <color name="oem_btn_secondary_border">#CBD5E1</color>

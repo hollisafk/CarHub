@@ -969,50 +969,55 @@ class WfdStreamSink(
                 }
                 try { tcpRtpSocket?.close() } catch (_: Throwable) {}
                 tcpRtpSocket = sock
-                sock.receiveBufferSize = 2 * 1024 * 1024
-                sock.tcpNoDelay = true
-                sock.soTimeout = 45
                 onLog("WFD Sink[ch=$channelId] TCP-RTP peer accepted: ${sock.inetAddress.hostAddress}:${sock.port}")
                 tcpRtpPeer = "${sock.inetAddress.hostAddress}:${sock.port}"
-                tcpRtpBytes = 0L
-                try {
-                    val bis = java.io.BufferedInputStream(sock.getInputStream(), 65536)
-                    val lenHdr = ByteArray(2)
-                    val buf = ByteArray(65535)
-                    var pktCount = 0L
-                    while (running.get() && !sock.isClosed) {
-                        val len = readTcpRtpFrame(
-                            input = bis,
-                            lenHdr = lenHdr,
-                            buf = buf,
-                            isRunning = { running.get() && !sock.isClosed },
-                            onIdleTimeout = { checkAndFlushIdlePesFrame() },
-                        )
-                        if (len == 0) {
-                            onLog("WFD Sink[ch=$channelId] TCP-RTP peer EOF (frames=$pktCount, bytes=$tcpRtpBytes)")
-                            break
-                        }
-                        if (len < 0) {
-                            onLog("WFD Sink[ch=$channelId] TCP-RTP invalid frame header (${"%02X %02X".format(lenHdr[0], lenHdr[1])})")
-                            break
-                        }
-                        tcpRtpBytes += len.toLong()
-                        if (len <= 12) continue
-                        pktCount++
-                        processRtpPacket(buf, len, pktCount, "TCP")
-                    }
-                } catch (t: Throwable) {
-                    if (running.get()) onLog("WFD Sink[ch=$channelId] TCP-RTP peer closed: ${t.javaClass.simpleName}: ${t.message}")
-                } finally {
-                    try { sock.close() } catch (_: Throwable) {}
-                    if (tcpRtpSocket === sock) tcpRtpSocket = null
-                }
+                consumeTcpRtp(sock)
             }
         } catch (t: Throwable) {
-            if (running.get()) onLog("WFD Sink[ch=$channelId] TCP-RTP server err: ${t.message}")
+            if (running.get()) onLog("WFD Sink[ch=$channelId] TCP-RTP server err: ${t.javaClass.simpleName}: ${t.message}")
         } finally {
             try { tcpRtpServerSocket?.close() } catch (_: Throwable) {}
             tcpRtpServerSocket = null
+        }
+    }
+
+    /** 手机回连后消费这条 TCP-RTP 连接。 */
+    private fun consumeTcpRtp(sock: Socket) {
+        sock.receiveBufferSize = 2 * 1024 * 1024
+        sock.tcpNoDelay = true
+        sock.soTimeout = 45
+        tcpRtpBytes = 0L
+        try {
+            val bis = java.io.BufferedInputStream(sock.getInputStream(), 65536)
+            val lenHdr = ByteArray(2)
+            val buf = ByteArray(65535)
+            var pktCount = 0L
+            while (running.get() && !sock.isClosed) {
+                val len = readTcpRtpFrame(
+                    input = bis,
+                    lenHdr = lenHdr,
+                    buf = buf,
+                    isRunning = { running.get() && !sock.isClosed },
+                    onIdleTimeout = { checkAndFlushIdlePesFrame() },
+                )
+                if (len == 0) {
+                    onLog("WFD Sink[ch=$channelId] TCP-RTP peer EOF (frames=$pktCount, bytes=$tcpRtpBytes)")
+                    break
+                }
+                if (len < 0) {
+                    onLog("WFD Sink[ch=$channelId] TCP-RTP invalid frame header (${"%02X %02X".format(lenHdr[0], lenHdr[1])})")
+                    break
+                }
+                tcpRtpBytes += len.toLong()
+                if (len <= 12) continue
+                pktCount++
+                processRtpPacket(buf, len, pktCount, "TCP")
+            }
+        } catch (t: Throwable) {
+            if (running.get()) onLog("WFD Sink[ch=$channelId] TCP-RTP peer closed: ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            try { sock.close() } catch (_: Throwable) {}
+            if (tcpRtpSocket === sock) tcpRtpSocket = null
         }
     }
 

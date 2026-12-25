@@ -3,6 +3,8 @@ package com.shilapi.xcertplay.airplay
 class PairSetup(
     private val identity: AirPlayIdentity,
     private val pairings: PairingStore,
+    /** 与 pair-verify 保持同一配件标识，默认回落到 identity.pairingId。 */
+    private val accessoryIdentifier: String = identity.pairingId,
 ) {
     private var srp: Srp6aSession? = null
     private var sessionKey: ByteArray? = null
@@ -73,7 +75,7 @@ class PairSetup(
         if (!AirPlayCrypto.ed25519Verify(controllerLtpk, controllerSignData, controllerSignature)) return err(6)
         pairings.save(controllerId.toString(Charsets.UTF_8), controllerLtpk)
 
-        val accessoryId = identity.pairingId.toByteArray(Charsets.UTF_8)
+        val accessoryId = accessoryIdentifier.toByteArray(Charsets.UTF_8)
         val accessorySignKey = AirPlayCrypto.hkdfSha512(
             key,
             ACCESSORY_SIGN_SALT.asciiBytes(),

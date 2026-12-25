@@ -24,6 +24,11 @@ class UsbBtHost(
     private val controller: UsbBtController,
     private val log: (String) -> Unit,
     private val keyStore: LinkKeyStore = LinkKeyStore.NONE,
+    /**
+     * 挂哪个 GATT 服务端。默认 nearby（HiCar 的 `FE35` / `046A` 布局）；
+     * CarLink 那套 128 位 UnionShare 服务传自己的 [GattProfile] 进来。
+     */
+    private val attProfileFactory: ((deviceName: String) -> GattProfile)? = null,
 ) {
 
     /** 链路密钥的存放处：关机重启后还能回连，不必让手机重新配对。没有实现时只存内存。 */
@@ -79,7 +84,10 @@ class UsbBtHost(
     private val rfcomm: RfcommLayer
 
     /** LE 上的 ATT/GATT 服务端（外置蓝牙：手机连广播进来做服务发现）。 */
-    private lateinit var att: AttGattServer
+    private lateinit var att: AttServer
+
+    /** 已经挂好的 GATT 服务端；栈没起来时为 null。给上层主动推特征值（通知）用。 */
+    fun attServer(): AttServer? = if (this::att.isInitialized) att else null
 
     private val lock = Any()
 
@@ -355,7 +363,8 @@ class UsbBtHost(
 
         controller.onAcl = { handle, boundary, payload -> l2cap.onAcl(handle, boundary, payload) }
         // LE 链路（手机连广播进来的）：ACL 上是 ATT（固定通道 4），交给裸 ATT/GATT 服务端。
-        att = AttGattServer(deviceName = controller.localName, log = log)
+        val activeProfile = attProfileFactory?.invoke(controller.localName) ?: NearbyGattProfile(controller.localName, log)
+        att = AttServer(activeProfile, log)
         att.sender = { handle, pdu ->
             // L2CAP 头：长度 + 固定通道 0x0004。LE ACL 缓冲 27 字节，ATT MTU 23 正好一包。
             val wrapped = ByteArray(4 + pdu.size)

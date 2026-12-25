@@ -133,6 +133,9 @@ internal class L2capLayer(
     }
 
     private fun onSignal(handle: Int, code: Int, id: Int, data: ByteArray) {
+        if (SIGNAL_LOG_ENABLED && code != SIGNAL_ECHO_RESPONSE && code != SIGNAL_ECHO_REQUEST) {
+            Log.i(UsbBtSession.TAG, "l2cap ← sig code=$code id=$id data=${data.toHex()}")
+        }
         when (code) {
             SIGNAL_CONNECTION_REQUEST -> {
                 if (data.size < 4) {
@@ -164,21 +167,34 @@ internal class L2capLayer(
             }
             SIGNAL_CONNECTION_RESPONSE -> {
                 if (data.size < 8) return
-                val destCid = le16(data, 0)
-                val scid = le16(data, 2)
+                // Connection Response = [Destination CID][Source CID][Result][Status]。
+                // 「Destination」是收响应这一侧（我们）的 CID，「Source」是对端的 CID。
+                // 但不同协议栈实现会把这两个字段摆反（iPhone 这边就见过反着填的），
+                // 所以不能按固定偏移取，直接用「哪个值能在 outgoing 里命中」来认定自己的 CID，
+                // 否则后面 Config 阶段的寻址会全部对不上，服务永远打不开（表现为 iAP2 握手超时）。
+                val cidA = le16(data, 0)
+                val cidB = le16(data, 2)
                 val result = le16(data, 4)
-                val k = key(handle, scid)
-                val pending = outgoing[k] ?: return
+                val pendingA = outgoing[key(handle, cidA)]
+                val pendingB = outgoing[key(handle, cidB)]
+                val pending = pendingA ?: pendingB ?: return
+                val localCid = if (pendingA != null) cidA else cidB
+                val peerCid = if (pendingA != null) cidB else cidA
+                val k = key(handle, localCid)
 
-                Log.i(UsbBtSession.TAG, "l2cap: connect rsp psm=0x%02x result=%d".format(pending.psm, result))
+                Log.i(
+                    UsbBtSession.TAG,
+                    "l2cap: connect rsp psm=0x%02x result=%d localCid=%d peerCid=%d raw=%s"
+                        .format(pending.psm, result, localCid, peerCid, data.toHex()),
+                )
                 when (result) {
                     0 -> {
                         outgoing.remove(k)
-                        val channel = Channel(handle, pending.psm, scid, destCid)
+                        val channel = Channel(handle, pending.psm, localCid, peerCid)
                         channel.service = pending.service
                         channels[k] = channel
 
-                        sendSignal(handle, HciCommands.le16(destCid) + HciCommands.le16(0) + MTU_OPTION_672, SIGNAL_CONFIG_REQUEST)
+                        sendSignal(handle, HciCommands.le16(peerCid) + HciCommands.le16(0) + MTU_OPTION_672, SIGNAL_CONFIG_REQUEST)
                     }
                     1 -> Unit
                     else -> {
@@ -195,7 +211,12 @@ internal class L2capLayer(
                 val destCid = le16(data, 0)
                 val flags = le16(data, 2)
                 val options = data.copyOfRange(4, data.size)
+                // 兜底：万一对端把 Config Request 寻址到它自己的 CID 上（见过这种实现），
+                // 按 remoteCid 反查一次，别直接回 Command Reject 把链路打死。
                 val channel = channels[key(handle, destCid)]
+                    ?: channels.values.firstOrNull { it.handle == handle && it.remoteCid == destCid }?.also {
+                        Log.i(UsbBtSession.TAG, "l2cap: config req 寻址异常 cid=$destCid，按 remoteCid 反查到 localCid=${it.localCid}")
+                    }
                 if (channel == null) {
 
                     reply(handle, SIGNAL_COMMAND_REJECT, HciCommands.le16(2) + HciCommands.le16(destCid) + HciCommands.le16(0), id)
@@ -254,21 +275,18 @@ internal class L2capLayer(
                 }
             }
             SIGNAL_CONFIG_RESPONSE -> {
-                if (data.size < 8) return
+                // Config Response = [Destination CID][Flags][Result][Options…]。
+                // 不带任何 option 时整帧只有 6 字节（iPhone 就是这样回的），
+                // 原先按 <8 直接丢弃，导致 localConfigured 永远不置位、服务永远打不开，
+                // 表现就是「iAP2 握手中卡死 / 20s 超时」。
+                if (data.size < 6) return
 
                 val destCid = le16(data, 0)
-                var result = le16(data, 6)
-                var optionsOff = 8
-
-                if (result > 5 && data.size >= 6) {
-                    val alt = le16(data, 4)
-                    if (alt <= 5) {
-                        Log.i(UsbBtSession.TAG, "l2cap: config rsp 无 Flags 布局，按 @4 重解 result=$alt")
-                        result = alt
-                        optionsOff = 6
-                    }
-                }
-                channels[key(handle, destCid)]?.let { channel ->
+                val result = le16(data, 4)
+                val optionsOff = 6
+                val ch = channels[key(handle, destCid)]
+                    ?: channels.values.firstOrNull { it.handle == handle && it.remoteCid == destCid }
+                ch?.let { channel ->
 
                     Log.i(UsbBtSession.TAG, "l2cap: config rsp cid=%d result=%d raw=%s".format(destCid, result, data.toHex()))
                     when {
@@ -339,6 +357,9 @@ internal class L2capLayer(
     private fun sendSignal(handle: Int, payload: ByteArray, code: Int) {
         val id = nextIdentifier
         nextIdentifier = if (id >= 255) 1 else id + 1
+        if (SIGNAL_LOG_ENABLED && code != SIGNAL_ECHO_RESPONSE) {
+            Log.i(UsbBtSession.TAG, "l2cap → sig code=$code id=$id data=${payload.toHex()}")
+        }
         val signal = byteArrayOf(code.toByte(), id.toByte()) + HciCommands.le16(payload.size) + payload
         send(handle, HciCommands.le16(signal.size) + HciCommands.le16(SIGNAL_CID) + signal)
     }
@@ -375,5 +396,8 @@ internal class L2capLayer(
         private const val SIGNAL_INFORMATION_RESPONSE = 11
 
         private val MTU_OPTION_672 = byteArrayOf(1, 2, 0xA0.toByte(), 0x02)
+
+        /** 诊断开关：把 L2CAP 信令原始字节打进日志（排查握手用，稳定后可置 false）。 */
+        internal var SIGNAL_LOG_ENABLED = true
     }
 }

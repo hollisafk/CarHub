@@ -650,7 +650,11 @@ class MainActivity : Activity() {
 
         if (isFinishing) {
             LiteLog.log("usbdongle", "Activity 结束：停止常驻广播并释放 dongle")
-            UsbBtStandby.stop()
+            // 走公共管理器收尾（内部就是 UsbBtStandby.stop() + 归还租约）：
+            // 真离开 CarPlay 时不能把 dongle 使用权留给已经不存在的自己。
+            io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
+                io.github.gcbond.openhc.common.ExternalBtHub.CARPLAY,
+            )
         } else {
             LiteLog.log("usbdongle", "Activity 重建：保留常驻广播（g=${UsbBtStandby.generationSnapshot}）")
         }

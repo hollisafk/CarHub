@@ -22,13 +22,14 @@ import io.github.gcbond.openhc.ui.Glyphs
 import com.shilapi.diplay.lite.MainActivity as CarPlayMainActivity
 
 /**
- * 合并版入口：一个 APK 里放了两套手机互联接收端，这里让车主选用哪一套。
+ * 合并版入口：一个 APK 里放了三套手机互联接收端，这里让车主选用哪一套。
  *
- * - 手机互联（OpenHC）：华为/荣耀 HiCar，有线 USB 或无线（蓝牙 + 车机热点）。
+ * - HiCar（OpenHC）：华为/荣耀手机，有线 USB 或无线（蓝牙 + 车机热点）。
  * - CarPlay（DiPlay Lite）：iPhone，有线 USB 或无线。
+ * - CarLink（LynkcoCarLink）：安卓手机互联，只走无线（BLE + Wi-Fi P2P），API 22 起显示。
  *
  * 界面全部用代码画，不引 XML/Compose：minSdk 16，安卓 4.1 的老车机也要能跑。
- * 配色走 [Brand]，深/浅由 [ThemePrefs] 统一决定 —— 在这切了，HiCar 侧和 CarPlay 侧跟着一起变。
+ * 配色走 [Brand]，深/浅由 [ThemePrefs] 统一决定 —— 三端共用这一份偏好。
  */
 class HubActivity : Activity() {
 
@@ -46,6 +47,9 @@ class HubActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 回到首页 = 离开上一个接收端：外置蓝牙由公共管理器统一收尾，别让 CarLink / CarPlay
+        // 的 dongle 栈在后台一直占着 USB 口和 2.4G（占着的话再进别的入口必然「接口被占用」）。
+        io.github.gcbond.openhc.common.ExternalBtHub.onHomeShown()
         // 三个界面共用 ThemePrefs，别的界面切过就得跟着重画，否则停在入口页会看见旧配色。
         if (renderedDark != ThemePrefs.dark) render()
     }
@@ -201,8 +205,8 @@ class HubActivity : Activity() {
     }
 
     /**
-     * 公共设置：两个接收端共用一份的开关放这里，不再各在各的设置页里重复一份。
-     * 现在只有「外置蓝牙」——同一颗 USB 蓝牙接收器，HiCar 侧和 CarPlay 侧必须用同一个判断。
+     * 公共设置：三端共用一份的开关放这里，不再各在各的设置页里重复一份。
+     * 现在只有「外置蓝牙」——同一颗 USB 蓝牙接收器，HiCar / CarPlay / CarLink 侧共用同一个判断。
      */
     private fun publicSettingsCard(): View {
         val card = LinearLayout(this).apply {
@@ -272,7 +276,7 @@ class HubActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         })
         card.addView(TextView(this).apply {
-            text = "由 OpenHC（HiCar）与 DiPlay Lite（CarPlay）合并衍生，仅供学习与研究使用。"
+            text = "由 OpenHC（HiCar）、DiPlay Lite（CarPlay）与 LynkcoCarLink（CarLink）合并衍生，仅供学习与研究使用。"
             setTextColor(Brand.Sub)
             textSize = 11f
             setPadding(0, dp(8), 0, 0)

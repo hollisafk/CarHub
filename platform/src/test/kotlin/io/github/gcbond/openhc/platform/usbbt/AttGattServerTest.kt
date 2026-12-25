@@ -70,7 +70,8 @@ class AttGattServerTest {
         val rsp = h.request(op(0x10) + u16s(0x0001, 0xFFFF, 0x2800)) // Read By Group Type 0x2800 全表
         assertNotNull(rsp)
         assertEquals(0x11, rsp[0].toInt() and 0xFF)
-        assertEquals(4, rsp[1].toInt()) // 4 个服务，每项 4 字节
+        // 每项 = 起始句柄 2 + 分组结束句柄 2 + 16 位服务 UUID 2（规范要求带结束句柄，安卓 GATT 客户端靠它切分服务范围）
+        assertEquals(6, rsp[1].toInt())
         val text = rsp.joinToString(" ") { String.format("%02X", it) }
         assertTrue(text.contains(" 00 18"), "缺 GAP 服务：$text")
         assertTrue(text.contains(" 35 FE"), "缺 FE35 服务：$text")

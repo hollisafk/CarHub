@@ -73,6 +73,9 @@ class UsbBtController(
     @Volatile
     private var lastAdvData: ByteArray? = null
 
+    @Volatile
+    private var lastScanResponseData: ByteArray = ByteArray(0)
+
     fun isLeHandle(handle: Int): Boolean = synchronized(leConnLock) { handle in leHandles }
 
     fun registerLeHandle(handle: Int, peerAddress: String) {
@@ -91,7 +94,8 @@ class UsbBtController(
     fun restartAdvertisingIfWanted() {
         if (!advertisingWanted) return
         val data = lastAdvData ?: return
-        Thread({ startLeAdvertising(data) }, "usbbt-adv-restart").start()
+        val scanResponse = lastScanResponseData
+        Thread({ startLeAdvertising(data, scanResponse) }, "usbbt-adv-restart").start()
     }
 
     @Volatile
@@ -249,6 +253,11 @@ class UsbBtController(
         val deadline = System.currentTimeMillis() + READY_TIMEOUT_MS
         var attempt = 0
         while (System.currentTimeMillis() < deadline) {
+            if (transport == null) {
+                // 传输层已经关了（换手 / 掉线）：再探也是空转，直接放弃，别刷屏。
+                log("传输层已关闭，放弃等控制器就绪")
+                return false
+            }
             attempt++
             val began = System.currentTimeMillis()
             val probe = send(Hci.command(Hci.READ_BD_ADDR), READY_PROBE_TIMEOUT_MS)
@@ -258,6 +267,21 @@ class UsbBtController(
                 return true
             }
             log("控制器还没就绪：探活第 $attempt 次没有回执（等了 $spent 毫秒），再等等")
+            // send() 立刻返回 null（花了 0 毫秒）不是「固件还没 ready」，而是命令根本写不进去
+            // （队列/传输层已经死了）。这种情况再探下去只会把 CPU 和日志打满（实测一分钟刷 400 万行），
+            // 所以连续快速失败到上限就放弃；正常的「等回执超时」也至少让出 120ms，不许空转。
+            if (spent < 100) {
+                if (attempt >= READY_PROBE_MAX_FAST_FAILS) {
+                    log("探活连续 $attempt 次都是立即失败（0 毫秒），判定控制器/传输层不可用，放弃等就绪")
+                    return false
+                }
+                try {
+                    Thread.sleep(READY_PROBE_MIN_PACING_MS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
         }
         return false
     }
@@ -402,10 +426,10 @@ class UsbBtController(
      * 先停再设再开：广播开着时控制器多半拒绝改参数，而 [stopLeAdvertising] 与这里的重复停是幂等的。
      * 全部命令状态 0 才算成功。
      */
-    fun startLeAdvertising(advData: ByteArray): Boolean {
+    fun startLeAdvertising(advData: ByteArray, scanResponseData: ByteArray = ByteArray(0)): Boolean {
         val steps = listOf(
             "LE 广播参数" to Hci.command(Hci.LE_SET_ADVERTISING_PARAMETERS, Hci.leAdvertisingParameters(160)),
-            "LE 扫描响应" to Hci.command(Hci.LE_SET_SCAN_RESPONSE_DATA, Hci.leAdvertisingData(ByteArray(0))),
+            "LE 扫描响应" to Hci.command(Hci.LE_SET_SCAN_RESPONSE_DATA, Hci.leAdvertisingData(scanResponseData)),
             "LE 广播数据" to Hci.command(Hci.LE_SET_ADVERTISING_DATA, Hci.leAdvertisingData(advData)),
             "LE 开广播" to Hci.command(Hci.LE_SET_ADVERTISE_ENABLE, byteArrayOf(1)),
         )
@@ -448,6 +472,7 @@ class UsbBtController(
             }
             advertisingWanted = true
             lastAdvData = advData
+            lastScanResponseData = scanResponseData
         }
         return true
     }
@@ -621,6 +646,8 @@ class UsbBtController(
                     log("命令 0x${status.opcode.toString(16)} 被拒：0x${status.status.toString(16)}")
                 }
             }
+
+            Hci.EVT_LE_META -> Unit
         }
         onEvent?.invoke(event)
     }
@@ -674,8 +701,25 @@ class UsbBtController(
         return true
     }
 
-    /** 停掉：关传输层、清状态。 */
-    fun stop() {        isReady = false
+    /**
+     * 停掉：先把控制器「礼貌地」放回干净状态，再关传输层。
+     *
+     * 为什么不能直接关：这颗 dongle 在合并包里被几个入口轮流用（HiCar / CarPlay / CarLink）。
+     * 上一方如果什么都不说就 releaseInterface + close，控制器会停在「还有事没做完」的状态，
+     * 下一方 claim 得到接口、命令写得出去，**回执一条都读不回来**（实测 2026-12-24：
+     * HiCar 正跑着被 CarLink 抢走后，探活 4 次 48 秒零回执；让控制器空转三十秒再开就一切正常）。
+     * 关之前发一条 HCI Reset 把控制器拉回 idle，下一方就能立刻拿到回执。
+     */
+    fun stop() {
+        isReady = false
+        if (transport != null) {
+            runCatching {
+                // 只等一小会儿：这条 Reset 是为下一方铺路，等不到也不影响本进程收尾。
+                send(Hci.command(Hci.RESET), SHUTDOWN_RESET_TIMEOUT_MS)
+                Thread.sleep(SHUTDOWN_SETTLE_MS)
+            }
+            log("停止前已发 HCI Reset，控制器交回 idle 状态")
+        }
         closeQuietly()
     }
 
@@ -726,11 +770,25 @@ class UsbBtController(
          * 等控制器 ready 的总时限。
          *
          * 实测固件从接手到恢复响应要 5～6 秒，给 20 秒余量。
+         * 2026-12-24 又遇到一次冷启动回执迟到整 8 秒（CSR 0a12:0001，刚插上、上一轮进程刚被抢走），
+         * 每次都刚好卡在探活超时线上被判「没有回执」，所以总时限放宽到 40 秒。
          */
-        private const val READY_TIMEOUT_MS = 20_000L
+        private const val READY_TIMEOUT_MS = 40_000L
 
-        /** 单次探活等回执的上限：固件没 ready 时回执会迟到 5 秒多，所以要比平常宽。 */
-        private const val READY_PROBE_TIMEOUT_MS = 8_000L
+        /** 单次探活等回执的上限：固件没 ready 时回执会迟到 5～8 秒，所以要比平常宽。 */
+        private const val READY_PROBE_TIMEOUT_MS = 12_000L
+
+        /** 探活「立即失败」（0 毫秒没有回执）连续多少次就判定控制器不可用，别死循环刷屏。 */
+        private const val READY_PROBE_MAX_FAST_FAILS = 20
+
+        /** 探活两次之间的最小间隔，避免空转把 CPU 打满。 */
+        private const val READY_PROBE_MIN_PACING_MS = 120L
+
+        /** 收尾时那条 HCI Reset 的等待上限（只是给下一方铺路，不等太久）。 */
+        private const val SHUTDOWN_RESET_TIMEOUT_MS = 1_200L
+
+        /** 收尾 Reset 后留一点时间让控制器真正静下来，再 releaseInterface。 */
+        private const val SHUTDOWN_SETTLE_MS = 300L
 
         /**
          * 孤儿回执的宽限期：命令超时后，它的回执最多再等这么久就该到了。

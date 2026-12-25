@@ -132,6 +132,9 @@ object Hci {
         0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1F, 0x20, 0x21, 0x22, 0x23,
         0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36,
         0x38, 0x39, 0x3B, 0x3C, 0x3D,
+        // 0x3E（LE Meta）原来故意不开（外置路线只走经典蓝牙）。反向连接要收 LE 广播报告，
+        // 必须打开；不开的话 LE 扫描能开起来，但一条广播报告都收不到。
+        0x3E,
     )
 
     /** 扫描使能：bit0 可被查询，bit1 可被连接。3 = 既能被发现也能被连。 */
@@ -433,6 +436,7 @@ object Hci {
 
     /** LE 元事件（0x3E）里的「连接完成」（子事件 0x01）。 */
     class LeConnectionComplete(val status: Int, val handle: Int, val role: Int, val peerAddress: String)
+
 
     /**
      * 解 LE 连接完成：params = 子事件(1) 状态(1) 句柄(2) 角色(1) 对端地址类型(1) 对端地址(6 LE)

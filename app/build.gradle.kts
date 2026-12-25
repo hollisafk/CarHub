@@ -113,8 +113,8 @@ android {
         //   6) 投屏期间关掉 dongle 的 inquiry 扫描（保留 page scan，已配对手机照样回连），结束恢复。
         // 构建号同样从 1 开始。注意：安卓构建号必须单调递增，日后发版只能往上加，
         // 不能再回到比已发布安装包更小的号（否则系统会拒绝覆盖安装，只能卸载重装）。
-        versionCode = 20
-        versionName = "1.0.19"
+        versionCode = 1
+        versionName = "1.0.0"
         // 合并版标记：顶栏挂「‹ 首页」、锁深色、返回键回入口页都靠它区分单应用包与合并包。
         buildConfigField("boolean", "MERGED_BUILD", "true")
         // 方法数超过 64K，安卓 4.x 要用 MultiDex 分包（5.0 起系统自带）。
@@ -146,10 +146,22 @@ android {
             versionNameSuffix = "-dev"
         }
         release {
-            // 代码压缩等协议层稳定后再开；开之前要先补齐保留规则。
-            isMinifyEnabled = false
+            // 开 R8 裁剪 + 资源裁剪：dex 从 7.9MB 压下来，未用资源/语言也一并去掉。
+            // 规则见 app/proguard-rules.pro（只裁剪不混淆，理由写在那里）。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("release")
         }
+    }
+
+    androidResources {
+        // 车机只用中文；英文留着给系统语言是英文的车机兜底。其余 60 多种语言由 AndroidX 带进来，
+        // 全去掉（resources.arsc 里那一大块）。
+        localeFilters += listOf("zh", "en")
     }
 
     compileOptions {
@@ -165,6 +177,14 @@ android {
         resources {
             // BouncyCastle（core:auth 用）和 jspecify 都带了这份 OSGi 清单，打包时重名；安卓用不到 OSGi 清单。
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            // 多版本 jar 的 META-INF/versions/** 是 JVM 专用副本，安卓用不到，重复占 1MB+。
+            excludes += "META-INF/versions/**"
+            // BouncyCastle 的 PQ（后量子）签名算法查表数据，本项目只用 SHA512/HKDF/ChaCha20-Poly1305/Ed25519/X25519，
+            // 用不到 pqc 这几张 700KB+ 的 lowmc 表。
+            excludes += "org/bouncycastle/pqc/**"
+            // 协程调试探针与 Kotlin IDE 元数据，运行期用不到。
+            excludes += "DebugProbesKt.bin"
+            excludes += "kotlin-tooling-metadata.json"
         }
     }
 }

@@ -73,7 +73,9 @@ object CarPlayBonjourProtocol {
         "model" to config.model,
         "srcvers" to config.sourceVersion,
         "protovers" to "1.1",
-        "pi" to identity.pairingId,
+        // pi 必须和 iAP2 StartSession 的 deviceIdentifier、pair-verify M2 里的配件标识三者一致，
+        // 否则 iPhone 按 deviceid 建了配对记录、却按 pi/identifier 找不到它，直接判失败。
+        "pi" to (config.accessoryPairingIdentifier?.takeIf { it.isNotBlank() } ?: identity.pairingId),
         "pk" to identity.publicKeyHex,
     )
 

@@ -186,35 +186,60 @@ class CarLinkManager(
         },
     )
 
-    private val bleServer = BleDiscoveryServer(
-        context = context,
-        onLog = { appendLog(it) },
-        onPinGenerated = { pin ->
-            updateState {
-                copy(
-                    phase = if (sessionActive) phase else LinkPhase.ADVERTISING,
-                    pinCode = pin,
-                    deviceName = prefs.carName,
-                    statusDetail = "ICCOA 2.0 广播就绪，手机确认配对码 $pin",
+    private val bleServer: com.lynkco.carlink.protocol.BleDiscovery =
+        com.lynkco.carlink.protocol.BleDiscoveryRouter(
+            // 公共设置里那个「使用外置蓝牙」开关是唯一写入点（HyCar/CarPlay 也用同一份）。
+            useDongle = { io.github.gcbond.openhc.common.BluetoothPrefs.external(context) },
+            system = {
+                BleDiscoveryServer(
+                    context = context,
+                    onLog = { appendLog(it) },
+                    onPinGenerated = { pin -> onBlePinGenerated(pin) },
+                    onPhoneBleConnected = { mac -> onPhoneBleConnected(mac) },
+                    wifiInfoProvider = { mfg -> bleWifiInfo(mfg) },
+                    carNameProvider = { prefs.carName },
+                    // Scheme B (verified against vivo Jovi InCar classes5.dex): always advertise ver=1.5 / 17B
+                    // so both 1.x phones (Xiaomi/OPPO) and 2.0 phones (vivo) discover immediately, then
+                    // auto-negotiate 2.0 dual-stream vs 1.x single-stream in AUTH_REQUEST by phoneModes.
+                    protocolCompat10Provider = { true },
                 )
-            }
-            FusionAppsProvider.notifyUpdated(context, connected = sessionActive, appCount = fusionApps.size)
-        },
-        onPhoneBleConnected = { mac ->
-            updateState { copy(phase = LinkPhase.CONNECTING, statusDetail = "BLE 握手成功 ($mac)，等待 ${currentBandLabel()} 接入") }
-        },
-        wifiInfoProvider = { mfg ->
-            // 手机这时候已经在等回包了，先确保 Wi-Fi 通路真的建起来（组没建好就回 SSID，
-            // 手机会拿着一个不存在的热点去连，表现就是「输完码一直转圈」）。
-            wifi24g.ensureTransportReady(prefs.carName, prefs.wirelessMode, prefs.wifi24gChannel)
-            wifi24g.buildBleConnectionJson(prefs.carName, mfg)
-        },
-        carNameProvider = { prefs.carName },
-        // Scheme B (verified against vivo Jovi InCar classes5.dex): always advertise ver=1.5 / 17B
-        // so both 1.x phones (Xiaomi/OPPO) and 2.0 phones (vivo) discover immediately, then
-        // auto-negotiate 2.0 dual-stream vs 1.x single-stream in AUTH_REQUEST by phoneModes.
-        protocolCompat10Provider = { true },
-    )
+            },
+            dongle = {
+                com.lynkco.carlink.protocol.DongleBleDiscovery(
+                    context = context,
+                    onLog = { appendLog(it) },
+                    onPinGenerated = { pin -> onBlePinGenerated(pin) },
+                    onPhoneBleConnected = { mac -> onPhoneBleConnected(mac) },
+                    wifiInfoProvider = { mfg -> bleWifiInfo(mfg) },
+                    carNameProvider = { prefs.carName },
+                    protocolCompat10Provider = { true },
+                )
+            },
+        )
+
+    /** 配对码变了：刷新界面状态。 */
+    private fun onBlePinGenerated(pin: String) {
+        updateState {
+            copy(
+                phase = if (sessionActive) phase else LinkPhase.ADVERTISING,
+                pinCode = pin,
+                deviceName = prefs.carName,
+                statusDetail = "ICCOA 2.0 广播就绪，手机确认配对码 $pin",
+            )
+        }
+        FusionAppsProvider.notifyUpdated(context, connected = sessionActive, appCount = fusionApps.size)
+    }
+
+    /** 手机 BLE 握手成功（两条通道共用）。 */
+    private fun onPhoneBleConnected(mac: String) {
+        updateState { copy(phase = LinkPhase.CONNECTING, statusDetail = "BLE 握手成功 ($mac)，等待 ${currentBandLabel()} 接入") }
+    }
+
+    /** 回给手机的 Wi-Fi 信息：先确保热点真的建好了，再把 SSID/口令发出去。 */
+    private fun bleWifiInfo(mfg: String): org.json.JSONObject {
+        wifi24g.ensureTransportReady(prefs.carName, prefs.wirelessMode, prefs.wifi24gChannel)
+        return wifi24g.buildBleConnectionJson(prefs.carName, mfg)
+    }
 
     private lateinit var sessionServer: IccoaSessionServer
 
@@ -723,6 +748,21 @@ class CarLinkManager(
     fun currentBandLabel(): String {
         val ch = if (wifi24g.channel > 0) wifi24g.channel else prefs.wifi24gChannel
         return Wifi24gTransport.bandLabelForChannel(ch)
+    }
+
+    /**
+     * 发现通道标签（界面用）：外置 dongle / 车机自带蓝牙（含「开了外置蓝牙但没插」已退回）。
+     *
+     * 为什么要在界面上显示：外置蓝牙是首页公共设置里的开关，车主看不到这里的状态时，
+     * 一旦 dongle 没插好就会觉得「广播没起来」而反复重启，实际已经退回系统蓝牙在跑。
+     */
+    fun bleChannelLabel(): String {
+        val router = bleServer as? com.lynkco.carlink.protocol.BleDiscoveryRouter ?: return "车机蓝牙"
+        return when {
+            router.onDongle -> "外置蓝牙"
+            router.lastFallbackReason.isNotEmpty() -> "车机蓝牙（外置不可用）"
+            else -> "车机蓝牙"
+        }
     }
 
     fun ensureStarted() {
