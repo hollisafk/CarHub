@@ -6,9 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import io.github.gcbond.openhc.BuildConfig
-import io.github.gcbond.openhc.R
+import io.github.gcbond.openhc.common.HubChrome
 import io.github.gcbond.openhc.common.HubNav
-import io.github.gcbond.openhc.settings.AppSettings
 
 // 页面顶上的顶栏：左边 [start]，右边 [end]，正中是深浅色切换（宽度不够时挪到右边那组前面）。
 // 和 main 分支的 TopBar 一致，只是换成普通 View。
@@ -76,38 +75,6 @@ internal fun topBar(
     }
 }
 
-/** 深浅色切换：太阳是浅色，月亮是深色。点了马上换、记进设置。 */
-internal fun themeToggle(context: Context, onToggle: (Boolean) -> Unit): LinearLayout {
-    val settings = AppSettings(context)
-    val pill = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        background = context.roundedBackground(Palette.Card, 24f, Palette.CardBorder)
-        setPadding(context.dp(4f), context.dp(4f), context.dp(4f), context.dp(4f))
-    }
-    fun choice(glyph: String, label: String, selected: Boolean, tint: Int, dark: Boolean) {
-        val cell = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = if (selected) context.roundedBackground(Palette.Button, 20f) else null
-            isClickable = true
-            isFocusable = true
-            contentDescription = label
-            setOnClickListener {
-                // 真值在 ThemePrefs（三处共用），由 onToggle 的统一入口写，这里不再直接改 Palette。
-                settings.darkTheme = dark
-                onToggle(dark)
-            }
-            addView(
-                IconView(context, glyph, if (selected) tint else Palette.Muted, context.dp(22f)),
-                LinearLayout.LayoutParams(context.dp(22f), context.dp(22f)),
-            )
-        }
-        pill.addView(cell, LinearLayout.LayoutParams(
-            context.dp(if (compactPage) 48f else 54f),
-            context.dp(if (compactPage) 36f else 40f),
-        ).apply { if (pill.childCount > 0) leftMargin = context.dp(4f) })
-    }
-    choice(Glyphs.Sun, context.getString(R.string.theme_light), !Palette.dark, Palette.Sun, false)
-    choice(Glyphs.Moon, context.getString(R.string.theme_dark), Palette.dark, Palette.Moon, true)
-    return pill
-}
+/** 深浅色切换：与入口页、CarPlay / CarLink 侧共用 [HubChrome.themePill]。 */
+internal fun themeToggle(context: Context, onToggle: (Boolean) -> Unit): LinearLayout =
+    HubChrome.themePill(context) { onToggle(it) }

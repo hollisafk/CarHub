@@ -10,9 +10,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -44,7 +47,6 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     // Top-level layers (Consumer Home vs Hidden Settings/Diagnostics)
     private lateinit var homeContainer: View
     private lateinit var settingsContainer: View
-    private lateinit var btnOpenSettings: Button
     private lateinit var btnCloseSettings: Button
     private lateinit var modeSummaryCard: View
 
@@ -52,7 +54,6 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     private lateinit var tabBtnConnect: Button
     private lateinit var tabBtnCluster: Button
     private lateinit var tabBtnDiag: Button
-    private lateinit var btnToggleDayNight: Button
 
     // Settings tab pages
     private lateinit var pageConnect: View
@@ -262,7 +263,6 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         if (bluetoothPermissionsGranted()) {
             app.carLinkManager.retryPairingBroadcast()
         }
-        updateDayNightButtonLabel()
         updateModeSummaryText()
     }
 
@@ -357,11 +357,6 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         tvModeSummary.text = "当前互联模式：${eff.label}$suffix"
     }
 
-    private fun updateDayNightButtonLabel() {
-        // 只有深/浅两态，跟入口页右上角的太阳/月亮是同一个偏好。
-        btnToggleDayNight.text = if (ThemePrefs.dark) "深色模式" else "浅色模式"
-    }
-
     override fun onLogAppended(line: String) {
         if (uiLogs.size >= 120) uiLogs.removeFirst()
         uiLogs.addLast(line)
@@ -387,14 +382,12 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     private fun bindViews() {
         homeContainer = findViewById(R.id.homeContainer)
         settingsContainer = findViewById(R.id.settingsContainer)
-        btnOpenSettings = findViewById(R.id.btnOpenSettings)
         btnCloseSettings = findViewById(R.id.btnCloseSettings)
         modeSummaryCard = findViewById(R.id.modeSummaryCard)
 
         tabBtnConnect = findViewById(R.id.tabBtnConnect)
         tabBtnCluster = findViewById(R.id.tabBtnCluster)
         tabBtnDiag = findViewById(R.id.tabBtnDiag)
-        btnToggleDayNight = findViewById(R.id.btnToggleDayNight)
 
         pageConnect = findViewById(R.id.pageConnect)
         pageCluster = findViewById(R.id.pageCluster)
@@ -549,33 +542,45 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     }
 
     private fun bindActions() {
-        // 合并版里 CarLink 是从 Hub 进来的第二层界面：左上角永远能回入口页，
-        // 和 HiCar / CarPlay 两侧的「‹ 首页」保持一致。
-        findViewById<TextView>(R.id.btnBackHome).setOnClickListener {
-            if (settingsContainer.isShown) {
-                showSettings(false)
-            } else {
-                finish()
-            }
+        // 合并版：左上角「‹ 首页」与右上角主题/设置控件都走三端统一的 HubChrome / HubNav。
+        val header = findViewById<LinearLayout>(R.id.topHeader)
+        val oldBack = findViewById<View>(R.id.btnBackHome)
+        val backIndex = header.indexOfChild(oldBack)
+        header.removeViewAt(backIndex)
+        header.addView(
+            io.github.gcbond.openhc.common.HubNav.backChip(this) {
+                if (settingsContainer.isShown) showSettings(false) else finish()
+            },
+            backIndex,
+            oldBack.layoutParams,
+        )
+
+        val chromeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        btnOpenSettings.setOnClickListener { showSettings(true, initialTab = 0) }
+        chromeRow.addView(
+            io.github.gcbond.openhc.common.HubChrome.themePill(this) { dark ->
+                renderedDark = dark
+                val target = nightModeOf(dark)
+                app.prefs.nightMode = target
+                AppCompatDelegate.setDefaultNightMode(target)
+            },
+        )
+        chromeRow.addView(
+            io.github.gcbond.openhc.common.HubChrome.settingsButton(this) { showSettings(true, initialTab = 0) },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { leftMargin = io.github.gcbond.openhc.common.HubChrome.dp(this@MainActivity, 10) },
+        )
+        findViewById<FrameLayout>(R.id.chromeHost).addView(chromeRow)
+
         modeSummaryCard.setOnClickListener { showSettings(true, initialTab = 0) }
         btnCloseSettings.setOnClickListener { showSettings(false) }
 
         tabBtnConnect.setOnClickListener { selectTab(0) }
         tabBtnCluster.setOnClickListener { selectTab(1) }
         tabBtnDiag.setOnClickListener { selectTab(2) }
-
-        btnToggleDayNight.setOnClickListener {
-            // 深/浅只有一份真值（ThemePrefs），这里只是把它翻一下；入口页、HiCar、CarPlay
-            // 下次进去就是同一套颜色，不再各存一份。
-            val next = !ThemePrefs.dark
-            ThemePrefs.save(this, next)
-            renderedDark = next
-            val target = nightModeOf(next)
-            app.prefs.nightMode = target
-            AppCompatDelegate.setDefaultNightMode(target)
-        }
 
         btnRefreshPin.setOnClickListener {
             app.carLinkManager.refreshPairing()

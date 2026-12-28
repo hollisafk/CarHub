@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
@@ -42,44 +41,34 @@ object HubNav {
     }
 
     /**
-     * 顶栏用的「‹ 首页」小胶囊。样式和两套 UI 的次要按钮一致：卡片底 + 一圈描边 + 强调色文字。
+     * 顶栏用的「‹ 首页」小胶囊，三端共用同一套样式（与入口页设置页左上角一致）。
      *
-     * @param compact 窄屏/矮屏上传 true，字号和内边距收一档。
+     * @param onClick 不传时默认调用 [goHub]；入口页内部切页可传自己的回调。
      */
-    fun backChip(context: Context, compact: Boolean = false): TextView {
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-
+    fun backChip(context: Context, compact: Boolean = false, onClick: (() -> Unit)? = null): TextView {
+        val dp = HubChrome.dp(context, 1)
         return TextView(context).apply {
             text = "‹ 首页"
             setTextColor(Brand.Accent)
-            textSize = if (compact) 12f else 13f
+            textSize = HubChrome.Type.Pill
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Brand.Card)
-                setStroke(dp(1), Brand.Border)
-            }
-            setPadding(dp(if (compact) 12 else 14), dp(if (compact) 6 else 8), dp(if (compact) 12 else 14), dp(if (compact) 6 else 8))
+            background = HubChrome.rounded(Brand.Card, (dp * 18).toFloat(), Brand.Border, dp)
+            setPadding(dp * 14, dp * 8, dp * 14, dp * 8)
             isClickable = true
             isFocusable = true
             contentDescription = "返回入口页"
-            setOnClickListener { goHub(context) }
+            setOnClickListener { if (onClick != null) onClick() else goHub(context) }
         }
     }
 
     /** 给已经用代码搭好的容器插一行「‹ 首页」。用于没有顶栏的页面（DiPlay 首页）。 */
-    fun backRow(context: Context, compact: Boolean = false): View {
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-        return android.widget.LinearLayout(context).apply {
+    fun backRow(context: Context, compact: Boolean = false): View =
+        android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(backChip(context, compact))
-            setPadding(0, 0, 0, dp(if (compact) 6 else 8))
+            setPadding(0, 0, 0, HubChrome.dp(context, 8))
         }
-    }
 }

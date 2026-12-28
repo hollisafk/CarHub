@@ -17,6 +17,7 @@
 
         <!-- Minimal Top Header -->
         <LinearLayout
+            android:id="@+id/topHeader"
             android:layout_width="match_parent"
             android:layout_height="@dimen/ui_header_h"
             android:gravity="center_vertical"
@@ -90,33 +91,11 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <Button
-                android:id="@+id/btnToggleDayNight"
+            <!-- 深浅色切换与设置齿轮由 HubChrome 统一注入（与入口页 / HiCar / CarPlay 同一套控件） -->
+            <FrameLayout
+                android:id="@+id/chromeHost"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/bg_oem_btn_secondary"
-                android:minWidth="0dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:text="日/夜"
-                android:textAllCaps="false"
-                android:textColor="@color/oem_btn_secondary_text"
-                android:textSize="@dimen/ui_body_text" />
-
-            <Button
-                android:id="@+id/btnOpenSettings"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_oem_btn_secondary"
-                android:minWidth="0dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:text="⚙ 设置"
-                android:textAllCaps="false"
-                android:textColor="@color/oem_btn_secondary_text"
-                android:textSize="@dimen/ui_body_text"
-                android:textStyle="bold" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
         <!-- Main 2-Column Consumer Hero -->

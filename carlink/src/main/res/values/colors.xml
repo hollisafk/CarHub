@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Day Mode (High Contrast WCAG AAA Daylight Palette) -->
-    <color name="oem_window_bg">#E2E8F0</color>
+    <!-- 日间色板：与 common/Brand.kt 浅色档一一对应，三端切主题后外观一致。 -->
+    <color name="oem_window_bg">#F2F4F7</color>
     <color name="oem_card_bg">#FFFFFF</color>
-    <color name="oem_card_inner_bg">#F8FAFC</color>
-    <color name="oem_card_border">#CBD5E1</color>
+    <color name="oem_card_inner_bg">#F4F6FA</color>
+    <color name="oem_card_border">#E3E7ED</color>
 
     <!-- Typography -->
     <color name="oem_text_main">#0F172A</color>
     <color name="oem_text_sub">#334155</color>
-    <color name="oem_text_muted">#475569</color>
-    <color name="oem_text_hint">#64748B</color>
+    <color name="oem_text_muted">#556070</color>
+    <color name="oem_text_hint">#556070</color>
 
     <!-- Brand Accents -->
-    <color name="oem_accent">#007A6C</color>
-    <color name="oem_accent_soft">#E6F7F5</color>
+    <color name="oem_accent">#2563EB</color>
+    <color name="oem_accent_soft">#1A2563EB</color>
     <color name="oem_accent_on">#FFFFFF</color>
 
     <!-- Status Colors -->
-    <color name="oem_success">#059669</color>
-    <color name="oem_info">#0284C7</color>
+    <color name="oem_success">#16A34A</color>
+    <color name="oem_info">#1D4ED8</color>
 
-    <color name="oem_warn">#D97706</color>
-    <color name="oem_warning">#D97706</color>
+    <color name="oem_warn">#9A6200</color>
+    <color name="oem_warning">#9A6200</color>
 
     <color name="oem_danger">#DC2626</color>
     <color name="oem_error">#DC2626</color>
@@ -32,11 +32,11 @@
     <!-- 二维码底板：深浅两套主题都必须是白的（扫码要有静区），所以不跟主题走。 -->
 
     <!-- Button Surfaces -->
-    <color name="oem_btn_secondary_bg">#F1F5F9</color>
-    <color name="oem_btn_secondary_border">#CBD5E1</color>
+    <color name="oem_btn_secondary_bg">#E8ECF1</color>
+    <color name="oem_btn_secondary_border">#E3E7ED</color>
     <color name="oem_btn_secondary_text">#0F172A</color>
 
     <!-- Floating Dock -->
-    <color name="oem_dock_bg">#F2FFFFFF</color>
-    <color name="oem_dock_border">#CBD5E1</color>
+    <color name="oem_dock_bg">#FFFFFF</color>
+    <color name="oem_dock_border">#E3E7ED</color>
 </resources>

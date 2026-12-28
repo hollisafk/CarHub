@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Night Mode (Deep Frosted Dark Glass Anti-Glare Palette) -->
-    <color name="oem_window_bg">#121824</color>
-    <color name="oem_card_bg">#1A212E</color>
-    <color name="oem_card_inner_bg">#0B1220</color>
-    <color name="oem_card_border">#2E384D</color>
+    <!-- 夜间色板：与 common/Brand.kt 深色档一一对应。 -->
+    <color name="oem_window_bg">#0C111B</color>
+    <color name="oem_card_bg">#151E2C</color>
+    <color name="oem_card_inner_bg">#1E2C4A</color>
+    <color name="oem_card_border">#2A384B</color>
 
     <!-- Typography -->
-    <color name="oem_text_main">#F5F7FA</color>
-    <color name="oem_text_sub">#B4BFCE</color>
-    <color name="oem_text_muted">#94A3B8</color>
-    <color name="oem_text_hint">#64748B</color>
+    <color name="oem_text_main">#F1F5FC</color>
+    <color name="oem_text_sub">#C7D3E3</color>
+    <color name="oem_text_muted">#A8B6CA</color>
+    <color name="oem_text_hint">#A8B6CA</color>
 
     <!-- Brand Accents -->
-    <color name="oem_accent">#00B8A0</color>
-    <color name="oem_accent_soft">#2400B8A0</color>
-    <color name="oem_accent_on">#0B1220</color>
+    <color name="oem_accent">#2F6BFF</color>
+    <color name="oem_accent_soft">#292563EB</color>
+    <color name="oem_accent_on">#FFFFFF</color>
 
     <!-- Status Colors -->
-    <color name="oem_success">#10B981</color>
-    <color name="oem_info">#38BDF8</color>
+    <color name="oem_success">#34C759</color>
+    <color name="oem_info">#A6C8FF</color>
 
-    <color name="oem_warn">#FBBF24</color>
-    <color name="oem_warning">#FBBF24</color>
+    <color name="oem_warn">#FFC480</color>
+    <color name="oem_warning">#FFC480</color>
 
     <color name="oem_danger">#EF4444</color>
     <color name="oem_error">#EF4444</color>
@@ -30,13 +30,13 @@
     <color name="oem_danger_border">#66EF4444</color>
 
     <!-- Button Surfaces -->
-    <color name="oem_btn_secondary_bg">#262D3B</color>
-    <color name="oem_btn_secondary_border">#38445A</color>
-    <color name="oem_btn_secondary_text">#F8FAFC</color>
+    <color name="oem_btn_secondary_bg">#2E3B52</color>
+    <color name="oem_btn_secondary_border">#2A384B</color>
+    <color name="oem_btn_secondary_text">#F1F5FC</color>
 
     <!-- Floating Dock -->
-    <color name="oem_dock_bg">#E6121824</color>
-    <color name="oem_dock_border">#38445A</color>
+    <color name="oem_dock_bg">#151E2C</color>
+    <color name="oem_dock_border">#2A384B</color>
 
     <!-- 二维码底板：夜里也得是白的，不然相机扫不出来。 -->
 </resources>

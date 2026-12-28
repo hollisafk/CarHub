@@ -1295,11 +1295,26 @@ class MainActivity : Activity() {
         shownActiveChannel = config.activeChannel
 
         val content = column().apply { setPadding(dip(16), dip(10), dip(16), dip(20)) }
-        // 合并版：首页顶部先给一行「‹ 首页」，回合并包的入口页（原来只能靠返回键弹「退出软件」）。
+        // 合并版：首页顶部统一一行「‹ 首页」+ 深浅色切换 + 设置齿轮，和入口页右上角同一套控件。
         if (BuildConfig.MERGED_BUILD) {
+            val chrome = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            chrome.addView(io.github.gcbond.openhc.common.HubNav.backChip(this))
+            chrome.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            chrome.addView(
+                io.github.gcbond.openhc.common.HubChrome.themePill(this) { recreate() },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { rightMargin = dip(10) },
+            )
+            chrome.addView(io.github.gcbond.openhc.common.HubChrome.settingsButton(this) { setPage("settings") })
             content.addView(
-                io.github.gcbond.openhc.common.HubNav.backRow(this, compact = !isLandscapeUi()),
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+                chrome,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
             )
         }
         // 合并版：页内不再重复品牌名与图标 —— 入口页已经交代过叫什么，这里只留「‹ 首页」和状态。
@@ -1326,11 +1341,6 @@ class MainActivity : Activity() {
                 quickSettingsRow(),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dip(12) },
             )
-            right.addView(
-                button("设置", false) { setPage("settings") },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dip(52)).apply { topMargin = dip(12) },
-            )
-
             val topRow = row().apply { gravity = Gravity.TOP }
             topRow.addView(
                 statusCard,
@@ -1357,10 +1367,6 @@ class MainActivity : Activity() {
             content.addView(
                 quickSettingsRow(),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dip(12) },
-            )
-            content.addView(
-                button("设置", false) { setPage("settings") },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dip(50)).apply { topMargin = dip(8) },
             )
         }
         return ScrollView(this).apply {
