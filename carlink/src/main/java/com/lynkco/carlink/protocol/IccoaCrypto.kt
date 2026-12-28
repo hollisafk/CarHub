@@ -65,11 +65,57 @@ object IccoaCrypto {
         require(raw.size - offset == 64) { "Expected 64 or 65 byte P-256 public key, got ${raw.size}" }
         val x = BigInteger(1, raw.copyOfRange(offset, offset + 32))
         val y = BigInteger(1, raw.copyOfRange(offset + 32, offset + 64))
-        val params = AlgorithmParameters.getInstance("EC").apply {
-            init(ECGenParameterSpec(CURVE))
-        }.getParameterSpec(ECParameterSpec::class.java)
-        val spec = ECPublicKeySpec(ECPoint(x, y), params)
+        val spec = ECPublicKeySpec(ECPoint(x, y), p256Params())
         return KeyFactory.getInstance("EC").generatePublic(spec)
+    }
+
+    /**
+     * P-256 [ECParameterSpec] that works on Android 5.1 head units.
+     *
+     * Several legacy ROMs (e.g. ECARX SX11M / Android 5.1) ship BouncyCastle without an "EC"
+     * [AlgorithmParameters] provider, so `AlgorithmParameters.getInstance("EC")` throws
+     * `NoSuchAlgorithmException: AlgorithmParameters EC implementation not found` and the whole
+     * ICCOA AUTH handshake dies before the ECDH phase. Resolution order:
+     *   1. AlgorithmParameters("EC") - normal path on modern Android;
+     *   2. parameters read back from a freshly generated P-256 key pair (KeyPairGenerator "EC"
+     *      is available on these ROMs, only AlgorithmParameters is missing);
+     *   3. hard-coded NIST P-256 domain parameters - no provider dependency at all.
+     */
+    private val p256ParamsCache: ECParameterSpec by lazy { resolveP256Params() }
+
+    private fun p256Params(): ECParameterSpec = p256ParamsCache
+
+    private fun resolveP256Params(): ECParameterSpec {
+        try {
+            return AlgorithmParameters.getInstance("EC").apply {
+                init(ECGenParameterSpec(CURVE))
+            }.getParameterSpec(ECParameterSpec::class.java)
+        } catch (_: Throwable) {
+        }
+        try {
+            val kpg = KeyPairGenerator.getInstance("EC")
+            kpg.initialize(ECGenParameterSpec(CURVE), random)
+            return (kpg.generateKeyPair().public as ECPublicKey).params
+        } catch (_: Throwable) {
+        }
+        return nistP256Params()
+    }
+
+    /** NIST P-256 (secp256r1) domain parameters, used when the ROM has no EC provider. */
+    private fun nistP256Params(): ECParameterSpec {
+        fun h(s: String) = BigInteger(s.replace(" ", ""), 16)
+        val p = h("FFFFFFFF 00000001 00000000 00000000 00000000 FFFFFFFF FFFFFFFF FFFFFFFF")
+        val a = h("FFFFFFFF 00000001 00000000 00000000 00000000 FFFFFFFF FFFFFFFF FFFFFFFC")
+        val b = h("5AC635D8 AA3A93E7 B3EBBD55 769886BC 651D06B0 CC53B0F6 3BCE3C3E 27D2604B")
+        val gx = h("6B17D1F2 E12C4247 F8BCE6E5 63A440F2 77037D81 2DEB33A0 F4A13945 D898C296")
+        val gy = h("4FE342E2 FE1A7F9B 8EE7EB4A 7C0F9E16 2BCE3357 6B315ECE CBB64068 37BF51F5")
+        val n = h("FFFFFFFF 00000000 FFFFFFFF FFFFFFFF BCE6FAAD A7179E84 F3B9CAC2 FC632551")
+        return ECParameterSpec(
+            java.security.spec.EllipticCurve(java.security.spec.ECFieldFp(p), a, b),
+            ECPoint(gx, gy),
+            n,
+            1,
+        )
     }
 
     fun ecdhSharedSecret(myPrivate: PrivateKey, peerPublic: PublicKey): ByteArray {

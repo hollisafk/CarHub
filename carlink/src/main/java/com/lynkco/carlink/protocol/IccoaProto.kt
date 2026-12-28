@@ -111,6 +111,8 @@ object IccoaProto {
         const val UIBC = 4321
         const val RTSP_PRIMARY = 7236
         const val RTSP_SECONDARY_CLUSTER = 7246
+        /** OPPO Car+ 次级通道（`ChannelType.SECRTSP` / `CastChannelId.SECONDARY` = 7237）。 */
+        const val RTSP_SECONDARY_OPPO = 7237
         const val RTP_PRIMARY = 15550
         const val RTP_SECONDARY_CLUSTER = 15560
         const val AUTH = 57209

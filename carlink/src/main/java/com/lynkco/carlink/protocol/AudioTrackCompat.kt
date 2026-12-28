@@ -9,13 +9,13 @@ import android.os.Build
 internal object AudioTrackCompat {
 
     fun create(
-        attributes: AudioAttributes,
+        attributes: AudioAttributes?,
         legacyStreamType: Int,
         sampleRate: Int,
         channelMask: Int,
         bufferSizeInBytes: Int,
     ): AudioTrack {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && attributes != null) {
             Api23AudioTrack.create(
                 attributes = attributes,
                 sampleRate = sampleRate,

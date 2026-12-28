@@ -31,6 +31,7 @@ class RfcommServer(
     private val uuid: UUID,
     private val events: RfcommEvents,
     private val threadName: String = "OpenHC-Rfcomm",
+    private val options: RfcommListenOptions = RfcommListenOptions(),
 ) : RfcommEndpoint {
 
     private val lock = Any()
@@ -100,11 +101,25 @@ class RfcommServer(
     }
 
     private fun listenAndServe() {
-        // 几种开法轮着试，每轮之间等一会儿，最多 10 轮（见 RfcommListeners：AOSP 自己也是这么试的）。
-        // 用户中途关监听就不再耗下去。
-        val opened = RfcommListeners.openWithServiceRecord(adapter, serviceName, uuid, cancelled = ::isListenerClosed)
-        val listener = opened.socket
+        // 几种开法轮着试，每轮之间等一会儿，默认最多 10 轮（见 RfcommListeners：AOSP 自己也是这么试的）。
+        // 会话层在「先快探一轮、失败就让位重开」时会把轮数压到 1；用户中途关监听就不再耗下去。
+        val rounds = options.rounds.coerceAtLeast(1)
+        var opened = RfcommListeners.openWithServiceRecord(
+            adapter,
+            serviceName,
+            uuid,
+            rounds = rounds,
+            cancelled = ::isListenerClosed,
+        )
+        var listener = opened.socket
         if (listener == null) {
+            if (rounds == 1) {
+                // 快探失败：不跑按通道号全扫探针（最坏 60 次 bind，会把让位时机拖掉），
+                // 直接把原始报错交回会话层，由它判断是否让出控制监听后完整重开。
+                val env = RfcommListeners.environment(adapter)
+                android.util.Log.w(TAG, "快探开监听失败（${opened.how}）；车机蓝牙：$env")
+                return failListen("开监听失败（快探 1 轮）：${opened.how}")
+            }
             // 一种都不成：先给归因，再把车机蓝牙的现状和「按通道号开监听」的探针明细一起记进日志。
             // 光有「Error: -1」分不出是权限、多用户还是协议栈不支持。
             val probe = RfcommListeners.probeFixedChannels(adapter)
@@ -115,6 +130,29 @@ class RfcommServer(
                 "开监听失败：试了 ${opened.rounds} 轮都没成（${opened.how}）；探针：${probe.detail}；车机蓝牙：$env",
             )
             return failListen("开监听失败：试了 ${opened.rounds} 轮共 3 种开法都没成。$reason")
+        }
+        // 让位重开时，系统可能把刚释放、但控制连接还活着的老 SCN 又自动分回来：这个号上手机连不上。
+        // 读到通道号且正好是要避开的号时，关掉自动分配的监听，改用别的固定通道直接开（不登记 SDP，
+        // 认证通道号由会话经控制连接告诉手机，不依赖 SDP）。
+        val firstChannel = RfcommChannel.read(listener)
+        val avoid = options.avoidChannel
+        if (avoid != null && firstChannel == avoid && !isListenerClosed()) {
+            android.util.Log.w(TAG, "自动分配到仍被存活控制连接占用的通道 $firstChannel（要求避开 $avoid），改固定通道重开")
+            closeQuietly(listener)
+            val fixedChannel = RfcommListeners.nextChannelAvoiding(avoid)
+            val fixed = RfcommListeners.openOnChannel(
+                adapter,
+                fixedChannel,
+                rounds = rounds,
+                cancelled = ::isListenerClosed,
+            )
+            val fixedSocket = fixed.socket
+            if (fixedSocket == null) {
+                android.util.Log.w(TAG, "避号固定通道 $fixedChannel 也没开成：${fixed.how}")
+                return failListen("开监听失败：避开通道 $avoid 后按固定通道 $fixedChannel 重开仍失败（${fixed.how}）")
+            }
+            listener = fixedSocket
+            opened = RfcommListeners.Attempt(fixed.how, fixedSocket, null, fixed.rounds)
         }
         val keep = synchronized(lock) {
             if (!listenerClosed) server = listener

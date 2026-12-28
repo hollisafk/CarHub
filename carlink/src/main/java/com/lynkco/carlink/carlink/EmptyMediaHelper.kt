@@ -3,6 +3,7 @@ package com.lynkco.carlink.carlink
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Build
 import android.util.Log
 
 /**
@@ -18,12 +19,16 @@ class EmptyMediaHelper(private val context: Context) {
         try {
             val afd = context.assets.openFd("empty.mp3")
             val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
+                // AudioAttributes / MediaPlayer.setAudioAttributes 都是 API 21 才有的，
+                // Android 4.x 上直接跳过（用默认 stream type 即可），否则 NoSuchMethodError。
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                }
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 isLooping = true
                 setVolume(0f, 0f)

@@ -1,5 +1,13 @@
 # 第三方声明
 
+## 上游接收端模块
+
+| 模块 | 上游 | 许可 |
+|---|---|---|
+| `carlink` | [Bigcaibird/lynkco-carlink](https://github.com/Bigcaibird/lynkco-carlink) | CC BY-NC-SA 4.0，原文见 [carlink/LICENSE](../carlink/LICENSE) |
+
+HiCar 与 CarPlay 上游来源及许可见 [README.md](../README.md#来源与许可)。
+
 ## 打包进应用的依赖
 
 | 组件 | 作者 | 许可 |

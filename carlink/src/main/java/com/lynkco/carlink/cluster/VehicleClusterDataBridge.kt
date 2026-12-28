@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.lynkco.carlink.carlink.MusicSnapshot
 import java.lang.reflect.Proxy
 
@@ -201,8 +202,10 @@ class VehicleClusterDataBridge(
         reflectInitialized = true
         // Guard against async onCarServiceConnected SecurityException on main thread:
         // se.cevt.vehiclesignals.VehicleSignalManager requires CAR_VENDOR_EXTENSION.
+        // 用 ContextCompat.checkSelfPermission：Context.checkSelfPermission 是 API 23 才有的方法，
+        // 安卓 5.1 车机上一调就 NoSuchMethodError（这里靠 catch(Throwable) 兜住了，但仪表数据会整块失效）。
         val hasVendorPerm = try {
-            context.checkSelfPermission("android.car.permission.CAR_VENDOR_EXTENSION") ==
+            ContextCompat.checkSelfPermission(context, "android.car.permission.CAR_VENDOR_EXTENSION") ==
                 PackageManager.PERMISSION_GRANTED
         } catch (_: Throwable) {
             false

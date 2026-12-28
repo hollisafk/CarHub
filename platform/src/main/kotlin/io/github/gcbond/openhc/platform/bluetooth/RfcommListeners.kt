@@ -82,6 +82,49 @@ object RfcommListeners {
     }
 
     /**
+     * 按指定通道号开监听（不登记 SDP），用于两种情况：
+     * 1. 带服务记录的开法全失败、且调用方想尽快分辨/绕过通道槽位问题（[quick] 场景由调用方决定轮数）；
+     * 2. 自动分配分到了一个仍被存活连接占用的号（避号重开），此时通道号会经别的通道直接告诉手机，不需要 SDP。
+     *
+     * 先试不加密再试加密；[rounds] 轮内按 [intervalMillis] 重试。返回第一个开成的 socket。
+     */
+    fun openOnChannel(
+        adapter: BluetoothAdapter,
+        channel: Int,
+        rounds: Int = ROUNDS,
+        intervalMillis: Long = INTERVAL_MS,
+        sleep: (Long) -> Unit = { Thread.sleep(it) },
+        cancelled: () -> Boolean = { false },
+    ): Attempt {
+        require(channel in 1..MAX_CHANNEL) { "RFCOMM 通道号必须在 1..$MAX_CHANNEL：$channel" }
+        return openWithRetry(
+            openers = listOf(
+                "按通道 $channel 不加密监听" to {
+                    invokeListenOnChannel(adapter, NAME_INSECURE_ON_CHANNEL, channel)
+                },
+                "按通道 $channel 加密监听" to {
+                    invokeListenOnChannel(adapter, NAME_SECURE_ON_CHANNEL, channel)
+                },
+            ),
+            rounds = rounds,
+            intervalMillis = intervalMillis,
+            sleep = sleep,
+            cancelled = cancelled,
+        )
+    }
+
+    /**
+     * 给定要避开的通道号，按「优先 +1、到顶回绕到 1」选一个 1..[MAX_CHANNEL] 内、且不等于 [occupied] 的号。
+     * 1..30 有 30 个号，必然选得出（[MAX_CHANNEL] 远大于 1）。
+     */
+    fun nextChannelAvoiding(occupied: Int, maxChannel: Int = MAX_CHANNEL): Int {
+        var candidate = occupied + 1
+        if (candidate > maxChannel) candidate = 1
+        if (candidate == occupied) candidate = if (occupied >= maxChannel) 1 else occupied + 1
+        return candidate
+    }
+
+    /**
      * 按 [openers] 的顺序试，每种试一次算一轮；一轮全失败就等 [intervalMillis] 再试下一轮，最多 [rounds] 轮。
      * 某一轮里第一个开成就立刻返回。全失败时把最后一轮的报错拼起来交回去。
      *
@@ -351,6 +394,12 @@ object RfcommListeners {
         return method.invoke(adapter, channel) as? BluetoothServerSocket
     }
 
+    /** 隐藏方法名：按通道号开不加密监听（不登记 SDP）。 */
+    private const val NAME_INSECURE_ON_CHANNEL = "listenUsingInsecureRfcommOn"
+
+    /** 隐藏方法名：按通道号开加密监听（不登记 SDP）。 */
+    private const val NAME_SECURE_ON_CHANNEL = "listenUsingRfcommOn"
+
     /** 反射调 `listenUsingEncryptedRfcommWithServiceRecord(String, UUID)`（隐藏接口）。 */
     private fun invokeListenWithRecord(
         adapter: BluetoothAdapter,
@@ -437,13 +486,13 @@ object RfcommListeners {
     private const val PER_USER_RANGE = 100000
 
     /** RFCOMM 通道号上限（`BluetoothSocket.MAX_RFCOMM_CHANNEL`）。 */
-    private const val MAX_CHANNEL = 30
+    internal const val MAX_CHANNEL = 30
 
     /**
      * 开监听最多试几轮。和这台车机蓝牙协议栈里 `BluetoothOppRfcommListener` / `BluetoothPbapService`
      * 的做法一致（反编译 `com.android.bluetooth` 4.4.2 得到：10 次）。
      */
-    internal const val ROUNDS = 10
+    const val ROUNDS = 10
 
     /** 每轮之间等多久（同上，AOSP 是 300ms）。 */
     internal const val INTERVAL_MS = 300L

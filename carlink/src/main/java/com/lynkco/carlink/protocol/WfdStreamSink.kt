@@ -2,6 +2,7 @@ package com.lynkco.carlink.protocol
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Build
 import android.view.Surface
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -149,6 +150,10 @@ class WfdStreamSink(
     private var lastCcLossLogTime: Long = 0L
     private var pFramesSkippedWaitingForIdr: Int = 0
     private var framesRendered: Long = 0L
+
+    /** 本次会话是否真的出过画（用于无线失败退避策略判断「握上了但没画面」）。 */
+    val hasRenderedFrame: Boolean
+        get() = framesRendered > 0L
 
     private val pesFrameBuf = ByteArrayOutputStream(256 * 1024)
     private val audioPesBuf = ByteArrayOutputStream(32 * 1024)
@@ -1742,10 +1747,11 @@ class WfdStreamSink(
                             outputDroppedCount++
                         } else {
                             val renderTsNs = frameReleasePacer.schedule(System.nanoTime())
-                            if (renderTsNs != null) {
+                            if (renderTsNs != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                                // releaseOutputBuffer(index, renderTimestampNs) 是 API 21 才有
                                 mc.releaseOutputBuffer(outIdx, renderTsNs)
                                 onFrameReleasedForDisplay(info)
-                            } else if (mustShow) {
+                            } else if (mustShow || renderTsNs != null) {
                                 mc.releaseOutputBuffer(outIdx, true)
                                 onFrameReleasedForDisplay(info)
                             } else {
@@ -1817,7 +1823,9 @@ class WfdStreamSink(
                     return@synchronized
                 }
                 if (inIdx >= 0) {
-                    val inBuf: ByteBuffer? = activeCodec.getInputBuffer(inIdx)
+                    // getInputBuffer 是 API 21 才有；4.x 由 PlatformCompat 退回 getInputBuffers()[i]。
+                    val inBuf: ByteBuffer? = io.github.gcbond.openhc.platform.compat.PlatformCompat
+                        .inputBuffer(activeCodec, inIdx)
                     if (inBuf != null) {
                         inBuf.clear()
                         if (data.size > inBuf.remaining()) {

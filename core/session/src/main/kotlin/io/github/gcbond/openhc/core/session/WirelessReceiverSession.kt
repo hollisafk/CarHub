@@ -99,6 +99,24 @@ class WirelessReceiverSession internal constructor(
     private var authConn: Endpoint? = null
     private var network: Endpoint? = null
 
+    /** 认证子通道用的 UUID：让位重开监听时要再用一次（首次收到手机请求时记下）。 */
+    private var authUuid: UUID? = null
+
+    /**
+     * 认证子通道开监听被拒后，是否已经把控制通道的监听让出去过（只让一次）。
+     *
+     * 实车日志（ECARX SX11M / 安卓 5.1）：控制通道监听开着、手机已完成握手，认证子通道再开监听时
+     * 带记录/按通道/加密三种开法全部 `Error: -1`。这类车机的蓝牙栈同时只给一个 RFCOMM 服务端。
+     * 注意关监听只是撤 SDP 记录、不再接受新连接，**已经连上的控制连接（[control]）不断**。
+     */
+    private var controlListenerYielded = false
+
+    /** 让位前控制监听占的通道号：那条控制连接还活着，认证监听重开时要避开这个 SCN。 */
+    private var yieldedControlChannel: Int? = null
+
+    /** 让位重开后又撞回老通道号时，是否已换固定通道再试一次（只补一次，避免来回重开）。 */
+    private var authChannelAvoidRetried = false
+
     private var nearby: BluetoothNearbyLayer? = null
     private var auth: AuthLayer? = null
     private var wired: ReceiverSession? = null
@@ -366,7 +384,10 @@ class WirelessReceiverSession internal constructor(
                 handleBluetooth(call(WirelessStep.BLUETOOTH) { layer.start(nowMillis) }, nowMillis, out)
             }
             authConn -> {
-                // 手机连上认证子通道后，关掉它的监听，也关掉一直留着的控制通道监听（同时撤掉服务记录）。
+                // 手机连上认证子通道后，关掉它的监听；控制监听正常情况下一直留到此刻再关（同时撤掉服务记录）。
+                // 如果之前认证监听开不出来、已经提前把控制监听让出去了，controlListener 此时就是 null，
+                // close(null) 是空操作——手机连上认证子通道后绝不把控制监听再开回来抢同一个 RFCOMM 槽位。
+                // 注意不能把 authListener 字段清空：保留已关闭的引用，重复的子通道请求才会落到「已经连上」的拒绝分支。
                 close(authListener, out)
                 close(controlListener, out)
                 authAcceptDeadline = null
@@ -508,8 +529,16 @@ class WirelessReceiverSession internal constructor(
                 val what = if (ep.state == State.OPENING) "建网失败" else "网络出错"
                 finish(WirelessEndReason.Failed(WirelessStep.WIFI_NETWORK, "$what：$message"), nowMillis, out)
             }
-            ep.channel == WirelessChannel.BLUETOOTH_AUTH ->
+            ep.channel == WirelessChannel.BLUETOOTH_AUTH -> {
+                // 认证「监听」开不出来、且控制监听还占着槽位时，先让出控制监听再完整重试一次
+                // （只让一次；已接受的控制连接不断，手机的子通道请求还在队列里，监听开好后照常应答）。
+                if (ep === authListener && ep.state == State.OPENING &&
+                    yieldControlListenerForAuth(message, nowMillis, out)
+                ) {
+                    return@session
+                }
                 finish(WirelessEndReason.Failed(WirelessStep.AUTH, "${ep.channel.label}出错：$message"), nowMillis, out)
+            }
             else -> finish(WirelessEndReason.Failed(WirelessStep.BLUETOOTH, "${ep.channel.label}出错：$message"), nowMillis, out)
         }
     }
@@ -760,7 +789,19 @@ class WirelessReceiverSession internal constructor(
             listener == null -> {
                 pendingAuthRequests += request
                 val uuid = checkNotNull(nearby).rfcommUuid(request)
-                val opened = listenRfcomm(WirelessChannel.BLUETOOTH_AUTH, uuid, true, out)
+                authUuid = uuid
+                // 控制监听还开着时先只快探一轮：这台栈若只给一个 RFCOMM 服务端，马上就能收到失败，
+                // 会话立刻让出控制监听重开，不把手机等认证子通道的时间耗在 10 轮重试上。
+                // 已经让过位（或本来就没有控制监听）时按完整轮次重试，兼容蓝牙服务短暂未就绪的车机。
+                val controlListening = controlListener?.let { it.state == State.OPEN || it.state == State.OPENING } == true
+                val opened = listenRfcomm(
+                    WirelessChannel.BLUETOOTH_AUTH,
+                    uuid,
+                    true,
+                    out,
+                    avoidChannel = yieldedControlChannel,
+                    quickProbe = controlListening && !controlListenerYielded,
+                )
                 authListener = opened
                 authConn = opened.accept
             }
@@ -779,11 +820,85 @@ class WirelessReceiverSession internal constructor(
             finish(WirelessEndReason.Failed(WirelessStep.AUTH, "认证子通道拿不到 RFCOMM 通道号"), nowMillis, out)
             return
         }
+        // 让位后自动分配仍可能把刚释放、但控制连接还占着的老 SCN 分回来：这个号上手机连认证子通道必失败。
+        // 平台层已优先用固定通道避开；这里是第二道兜底（例如读通道号与实际绑定不一致），只换号重开一次。
+        val oldChannel = yieldedControlChannel
+        if (oldChannel != null && port == oldChannel && !authChannelAvoidRetried && authUuid != null) {
+            authChannelAvoidRetried = true
+            pendingAuthRequests.addAll(waiting)
+            diag(
+                SessionLayer.SESSION,
+                "认证监听又分到控制连接仍占用的通道 $port，关掉后按避开该号的固定通道重开一次",
+                out,
+            )
+            close(authListener, out)
+            val uuid = checkNotNull(authUuid)
+            val reopened = listenRfcomm(
+                WirelessChannel.BLUETOOTH_AUTH,
+                uuid,
+                true,
+                out,
+                avoidChannel = oldChannel,
+                quickProbe = false,
+            )
+            authListener = reopened
+            authConn = reopened.accept
+            return
+        }
         authAcceptDeadline = nowMillis + config.timeouts.authChannelAcceptMillis
         for (request in waiting) {
             if (ended) return
             answerSubchannel(request, port, nowMillis, out)
         }
+    }
+
+    /**
+     * 认证监听开不出来时的「让位重开」：关掉还占着 RFCOMM 服务端槽位的控制**监听**（已 accept 的控制连接
+     * [control] 不受影响，握手和后续数据都在那条连接上），记住它的通道号，再用同一 UUID 完整重试认证监听。
+     *
+     * 只在下面条件全满足时接管并返回 true：
+     * - 还没让过位（[controlListenerYielded]）；
+     * - 有认证 UUID（[authUuid]，手机确实请求过认证子通道）；
+     * - 控制监听确实还开着（OPENING/OPEN）。
+     *
+     * 不满足时返回 false，调用方按原逻辑结束会话。排队中的 [pendingAuthRequests] 不清空，
+     * 新监听 [onAuthListening] 后统一应答；让位后 [controlListener] 永久为 null，
+     * 认证连接建立（[onAccepted] 的 authConn 分支）或会话收尾都不会把控制监听重新开回来。
+     */
+    private fun yieldControlListenerForAuth(message: String, nowMillis: Long, out: Out): Boolean {
+        if (controlListenerYielded) return false
+        val uuid = authUuid ?: return false
+        val oldListener = controlListener
+        val listening = oldListener != null &&
+            (oldListener.state == State.OPEN || oldListener.state == State.OPENING)
+        if (!listening) return false
+        val oldChannel = oldListener?.port?.takeIf { it in 1..NearbySession.MAX_RFCOMM_CHANNEL }
+        controlListenerYielded = true
+        yieldedControlChannel = oldChannel
+        diag(
+            SessionLayer.SESSION,
+            "认证子通道开监听被拒（$message）。这台蓝牙栈可能同时只给一个 RFCOMM 服务端：" +
+                "让出控制通道监听" + (oldChannel?.let { "（原通道 $it，已连上的控制连接不断）" } ?: "") +
+                "，避开该号重开认证监听",
+            out,
+        )
+        // 关掉失败的认证监听端点（平台侧释放 socket），再关控制监听；控制接受连接 control 不动。
+        close(authListener, out)
+        close(oldListener, out)
+        controlListener = null
+        val reopened = listenRfcomm(
+            WirelessChannel.BLUETOOTH_AUTH,
+            uuid,
+            true,
+            out,
+            avoidChannel = oldChannel,
+            quickProbe = false,
+        )
+        authListener = reopened
+        authConn = reopened.accept
+        // 新监听开好前不算「手机没来连」的 accept 超时；onAuthListening 会重新计时。
+        authAcceptDeadline = null
+        return true
     }
 
     private fun answerSubchannel(request: BluetoothOutput.SocketRequest, channel: Int, nowMillis: Long, out: Out) {
@@ -1175,11 +1290,28 @@ class WirelessReceiverSession internal constructor(
         return ep
     }
 
-    private fun listenRfcomm(channel: WirelessChannel, uuid: UUID, needChannelNumber: Boolean, out: Out): Endpoint {
+    private fun listenRfcomm(
+        channel: WirelessChannel,
+        uuid: UUID,
+        needChannelNumber: Boolean,
+        out: Out,
+        avoidChannel: Int? = null,
+        quickProbe: Boolean = false,
+    ): Endpoint {
         val listener = newEndpoint(channel, listener = true)
         val accepted = newEndpoint(channel, listener = false)
         listener.accept = accepted
-        out.add(WirelessAction.ListenRfcomm(listener.id, channel, uuid, accepted.id, needChannelNumber))
+        out.add(
+            WirelessAction.ListenRfcomm(
+                listener.id,
+                channel,
+                uuid,
+                accepted.id,
+                needChannelNumber,
+                avoidChannel,
+                quickProbe,
+            ),
+        )
         return listener
     }
 

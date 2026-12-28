@@ -10,6 +10,8 @@ import io.github.gcbond.openhc.core.session.WirelessRunnerBridge
 import io.github.gcbond.openhc.platform.bluetooth.RfcommClient
 import io.github.gcbond.openhc.platform.bluetooth.RfcommEndpoint
 import io.github.gcbond.openhc.platform.bluetooth.RfcommEvents
+import io.github.gcbond.openhc.platform.bluetooth.RfcommListenOptions
+import io.github.gcbond.openhc.platform.bluetooth.RfcommListeners
 import io.github.gcbond.openhc.core.nearby.WifiMode
 import io.github.gcbond.openhc.platform.wifi.DirectGroup
 import io.github.gcbond.openhc.platform.wifi.DirectGroupEvents
@@ -67,7 +69,12 @@ internal class RunnerResults : WirelessResults {
  * 线程安全：表的读写都加锁（平台线程查表、协议线程登记和关闭、调度线程兜底关闭）。
  */
 internal class WirelessPlatformExecutor(
-    private val openRfcomm: (serviceName: String, uuid: UUID, events: RfcommEvents) -> RfcommEndpoint,
+    private val openRfcomm: (
+        serviceName: String,
+        uuid: UUID,
+        events: RfcommEvents,
+        options: RfcommListenOptions,
+    ) -> RfcommEndpoint,
     /**
      * 车机主动连手机（车机主动回连）：[channel] 不为 null 时先按通道号直连，否则按 [uuid] 查 SDP；
      * [secure] 为 true 时走加密链路（默认不加密，只有握手超时后的重试才要）。
@@ -194,7 +201,11 @@ internal class WirelessPlatformExecutor(
             }
         }
         val name = if (action.channel == WirelessChannel.BLUETOOTH_CONTROL) CONTROL_SERVICE_NAME else AUTH_SERVICE_NAME
-        val endpoint = openRfcomm(name, action.uuid, events)
+        val options = RfcommListenOptions(
+            avoidChannel = action.avoidChannel,
+            rounds = if (action.quickProbe) QUICK_PROBE_ROUNDS else RfcommListeners.ROUNDS,
+        )
+        val endpoint = openRfcomm(name, action.uuid, events, options)
         synchronized(lock) {
             if (!closed) {
                 listeners[action.id] = endpoint
@@ -357,5 +368,8 @@ internal class WirelessPlatformExecutor(
         const val AUTH_SERVICE_NAME = "OpenHC-Auth"
 
         private val RFCOMM_CHANNELS = 1..30
+
+        /** 会话要求快探时只试 1 轮：尽快把失败交回会话层走让位重开。 */
+        private const val QUICK_PROBE_ROUNDS = 1
     }
 }

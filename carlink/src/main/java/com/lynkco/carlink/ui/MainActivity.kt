@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -274,9 +275,20 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         super.onStop()
     }
 
+    /**
+     * Android 4.1–4.4 的系统蓝牙没有 BLE 广播能力（GATT 服务端 API 18、广播器 API 21），
+     * 这些版本上 CarLink 改走经典蓝牙（RFCOMM）握手，和 HiCar 在老车机上的做法一致。
+     * 页面上如实说明一句，另外给出外置蓝牙这条备选。
+     */
+    private fun legacyBleHint(): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) return null
+        if (BluetoothPrefs.external(this)) return null
+        return "本机 Android ${Build.VERSION.RELEASE} 系统蓝牙没有 BLE 广播，已改用经典蓝牙(RFCOMM)握手：" +
+            "请先在手机蓝牙设置里配对车机再打开 CarWith；若仍搜不到车机，可在首页「公共设置」打开「外置蓝牙」并插上适配器"
+    }
+
     /** 停掉 CarLink 的协议栈并归还外置蓝牙（幂等，重复调用无副作用）。 */
-    private fun releaseDongle() {
-        runCatching { app.carLinkManager.stop() }
+    private fun releaseDongle() {        runCatching { app.carLinkManager.stop() }
         io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
             io.github.gcbond.openhc.common.ExternalBtHub.CARLINK,
         )
@@ -303,7 +315,8 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         tvStatusDetail.text = if (isLinked) {
             state.statusDetail
         } else {
-            "打开手机「智慧车联 / CarWith / Car+」，搜索 ${state.deviceName} 并输入下方配对码"
+            legacyBleHint()
+                ?: "打开手机「智慧车联 / CarWith / Car+」，搜索 ${state.deviceName} 并输入下方配对码"
         }
         tvClusterDisplay.text = "副屏状态：${state.clusterDisplayLabel}"
         tvVideoTarget.text = "当前流向：${state.videoTarget.label}" +

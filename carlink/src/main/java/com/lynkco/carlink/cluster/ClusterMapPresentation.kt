@@ -92,7 +92,9 @@ class ClusterMapPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isActivityHost) {
+        // TYPE_APPLICATION_OVERLAY 是 API 26 才有的窗口类型。安卓 5.1 的系统窗口类型表里没有 2038，
+        // 设上去之后 addView 会拿不到 token（BadTokenException / 不显示）。低版本保持 Presentation 默认类型。
+        if (!isActivityHost && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
                 window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
             } catch (_: Throwable) {

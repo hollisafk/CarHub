@@ -30,6 +30,8 @@ import java.util.concurrent.atomic.AtomicLong
 class IccoaAudioPlayer(
     private val audioManager: AudioManager? = null,
     private val onLog: (String) -> Unit,
+    /** 当前手机品牌：OPPO Car+ 的音频焦点丢失有 4000ms 冷却窗口（官方 SDK 做法）。 */
+    private val vendorProvider: () -> PhoneVendor = { PhoneVendor.GENERIC },
 ) {
 
     companion object {
@@ -115,11 +117,22 @@ class IccoaAudioPlayer(
                 audioType == STREAM_PHONE
         }
 
-        private fun buildAudioAttributes(): AudioAttributes {
+        /**
+         * Android 4.1–4.4 没有 [AudioAttributes]（API 21 才有），这些版本返回 null，
+         * 由调用方退回 legacy stream type；5.0+ 行为不变。
+         */
+        private fun buildAudioAttributes(): AudioAttributes? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return null
             val (usage, contentType) = when (audioType) {
                 STREAM_TTS -> AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE to AudioAttributes.CONTENT_TYPE_SPEECH
                 STREAM_VOICE_CALL, STREAM_PHONE -> AudioAttributes.USAGE_VOICE_COMMUNICATION to AudioAttributes.CONTENT_TYPE_SPEECH
-                STREAM_VR -> AudioAttributes.USAGE_ASSISTANT to AudioAttributes.CONTENT_TYPE_SPEECH
+                // USAGE_ASSISTANT 是 API 26 才加的用途。安卓 5.1 的 AudioAttributes.Builder.setUsage 是白名单校验，
+                // 传 16 直接抛 IllegalArgumentException（音轨建不起来）。低版本退回媒体用途，音量档跟音乐一致。
+                STREAM_VR -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AudioAttributes.USAGE_ASSISTANT to AudioAttributes.CONTENT_TYPE_SPEECH
+                } else {
+                    AudioAttributes.USAGE_MEDIA to AudioAttributes.CONTENT_TYPE_SPEECH
+                }
                 STREAM_RING -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE to AudioAttributes.CONTENT_TYPE_SONIFICATION
                 else -> AudioAttributes.USAGE_MEDIA to AudioAttributes.CONTENT_TYPE_MUSIC
             }
@@ -149,8 +162,19 @@ class IccoaAudioPlayer(
             }
         }
 
-        private fun ensureAudioFocusLocked(explicitStart: Boolean = false) {
-            val am = audioManager ?: return
+        /** 焦点丢失是否落在「请求后 N 毫秒」的冷却窗口内（只有 OPPO 有窗口，其余品牌 N 恒为 1500 但只对 OPPO 生效）。 */
+        private fun shouldIgnoreFocusLoss(change: Int): Boolean {
+            if (change != AudioManager.AUDIOFOCUS_LOSS && change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                return false
+            }
+            if (vendorProvider() != PhoneVendor.OPPO) return false
+            val ignoreMs = VendorCompatPolicy.audioFocusLossIgnoreMs(PhoneVendor.OPPO)
+            if (ignoreMs <= 0L) return false
+            val sinceRequest = System.currentTimeMillis() - lastFocusAttemptMs
+            return sinceRequest in 0 until ignoreMs
+        }
+
+        private fun ensureAudioFocusLocked(explicitStart: Boolean = false) {            val am = audioManager ?: return
             if (explicitStart) {
                 focusLostPermanently = false
             }
@@ -168,26 +192,36 @@ class IccoaAudioPlayer(
                     legacyStreamType = legacyStreamType(),
                     gain = gain,
                 ) { change ->
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_GAIN -> {
-                            hasFocus = true
-                            focusLostPermanently = false
-                        }
-                        AudioManager.AUDIOFOCUS_LOSS -> {
-                            hasFocus = false
-                            focusLostPermanently = true
-                            onLog("AUDIO[type=$audioType] AudioFocus lost permanently (change=$change)")
-                        }
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                            hasFocus = false
-                            lastFocusAttemptMs = System.currentTimeMillis()
-                            onLog("AUDIO[type=$audioType] AudioFocus lost transiently (change=$change)")
+                    // OPPO Car+ 官方 SDK（AudioPlayerMgr.ignoreRequestAudioFocusIfNeeded）在拿到焦点后的
+                    // 4000ms 内忽略丢失事件，防止中控/导航两条流来回抢焦点把声音掐断。
+                    if (shouldIgnoreFocusLoss(change)) {
+                        onLog(
+                            "AUDIO[type=$audioType] AudioFocus loss(change=$change) ignored " +
+                                "(${VendorCompatPolicy.audioFocusLossIgnoreMs(vendorProvider())}ms 冷却窗口, " +
+                                "sinceRequest=${System.currentTimeMillis() - lastFocusAttemptMs}ms)",
+                        )
+                    } else {
+                        when (change) {
+                            AudioManager.AUDIOFOCUS_GAIN -> {
+                                hasFocus = true
+                                focusLostPermanently = false
+                            }
+                            AudioManager.AUDIOFOCUS_LOSS -> {
+                                hasFocus = false
+                                focusLostPermanently = true
+                                onLog("AUDIO[type=$audioType] AudioFocus lost permanently (change=$change)")
+                            }
+                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                                hasFocus = false
+                                lastFocusAttemptMs = System.currentTimeMillis()
+                                onLog("AUDIO[type=$audioType] AudioFocus lost transiently (change=$change)")
+                            }
                         }
                     }
                 }
                 focusToken = result.token
                 hasFocus = result.result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                onLog("AUDIO[type=$audioType] requestAudioFocus(gain=$gain, usage=${attrs.usage}, sdk=${Build.VERSION.SDK_INT}) -> ${result.result}")
+                onLog("AUDIO[type=$audioType] requestAudioFocus(gain=$gain, usage=${attrs?.usage ?: "legacy(${legacyStreamType()})"}, sdk=${Build.VERSION.SDK_INT}) -> ${result.result}")
             } catch (t: Throwable) {
                 onLog("AUDIO[type=$audioType] requestAudioFocus err: ${t.message}")
             }
@@ -337,7 +371,8 @@ class IccoaAudioPlayer(
 
                     val inIdx = dec.dequeueInputBuffer(10_000L)
                     if (inIdx >= 0) {
-                        val inBuf = dec.getInputBuffer(inIdx)
+                        val inBuf = io.github.gcbond.openhc.platform.compat.PlatformCompat
+                            .inputBuffer(dec, inIdx)
                         if (inBuf != null) {
                             inBuf.clear()
                             inBuf.put(adtsData, pos, chunkLen)
@@ -352,7 +387,8 @@ class IccoaAudioPlayer(
                         val outIdx = dec.dequeueOutputBuffer(bufferInfo, if (drainRounds == 1) 2_000L else 0L)
                         when {
                             outIdx >= 0 -> {
-                                val outBuf = dec.getOutputBuffer(outIdx)
+                                val outBuf = io.github.gcbond.openhc.platform.compat.PlatformCompat
+                                    .outputBuffer(dec, outIdx)
                                 if (outBuf != null && bufferInfo.size > 0) {
                                     outBuf.position(bufferInfo.offset)
                                     outBuf.limit(bufferInfo.offset + bufferInfo.size)
@@ -423,7 +459,7 @@ class IccoaAudioPlayer(
                 )
                 track.play()
                 audioTrack = track
-                onLog("AudioTrack[type=$audioType] ready (${sr}Hz, ${ch}ch, usage=${attrs.usage}, mime=$mimeType, buf=${bufferBytes}B, sdk=${Build.VERSION.SDK_INT})")
+                onLog("AudioTrack[type=$audioType] ready (${sr}Hz, ${ch}ch, usage=${attrs?.usage ?: "legacy(${legacyStreamType()})"}, mime=$mimeType, buf=${bufferBytes}B, sdk=${Build.VERSION.SDK_INT})")
             } catch (t: Throwable) {
                 onLog("AudioTrack[type=$audioType] init err: ${t.message}")
             }
@@ -463,6 +499,25 @@ class IccoaAudioPlayer(
     private var socket: Socket? = null
     private val rxFrames = AtomicLong(0)
 
+    /**
+     * 取某一路的播放器，没有就建一个。
+     *
+     * 这里不能写 `streams.computeIfAbsent`：它是 Java 8 加到 Map/ConcurrentHashMap 上的方法，
+     * 安卓 7.0（API 24）以前不存在，安卓 5.1 车机上一调就 NoSuchMethodError（CarLink 一收到音频
+     * configure 就崩）。putIfAbsent 是 Java 5 就有的接口，API 22 上正常。
+     * 并发竞态时以先放进去的为准，多建出来的那个释放掉，别占着音轨。
+     */
+    private fun playerFor(audioType: Int, create: () -> StreamPlayer): StreamPlayer {
+        streams[audioType]?.let { return it }
+        val created = create()
+        val existing = streams.putIfAbsent(audioType, created)
+        if (existing != null) {
+            created.release()
+            return existing
+        }
+        return created
+    }
+
     fun configure(
         audioType: Int,
         state: Int,
@@ -480,7 +535,7 @@ class IccoaAudioPlayer(
         }
         onLog("AUDIO state=$state type=$audioType sr=$sr ch=$ch enc=$encodingFormat mime=$effectiveMime")
 
-        val player = streams.computeIfAbsent(audioType) {
+        val player = playerFor(audioType) {
             StreamPlayer(audioType, sr, ch, effectiveMime, explicitMime = mimeType.isNotBlank())
         }
         when (state) {
@@ -538,7 +593,7 @@ class IccoaAudioPlayer(
                     val headHex = audioBytes.take(4).joinToString(" ") { "%02X".format(it) }
                     onLog("MEDIA audio RX #$n (type=$audioType, len=${audioBytes.size}B, head=[$headHex])")
                 }
-                val player = streams.computeIfAbsent(audioType) {
+                val player = playerFor(audioType) {
                     val defaultMime = if (audioType == STREAM_CAST_MUSIC || isAdtsFrame(audioBytes)) {
                         MIME_AAC
                     } else {
@@ -558,7 +613,7 @@ class IccoaAudioPlayer(
     fun feedExternalAudio(audioType: Int, audioBytes: ByteArray) {
         if (audioBytes.isEmpty()) return
         val detectedMime = if (isAdtsFrame(audioBytes)) MIME_AAC else MIME_PCM
-        val player = streams.computeIfAbsent(audioType) {
+        val player = playerFor(audioType) {
             StreamPlayer(audioType, 48000, 2, detectedMime, explicitMime = (detectedMime == MIME_PCM))
         }
         if (detectedMime == MIME_PCM && player.mimeType == MIME_AAC) {

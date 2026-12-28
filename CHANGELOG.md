@@ -1,5 +1,26 @@
 # 更新记录
 
+## 待发布（1.0.0 之后的本地改动，2026-12-26 ~ 12-28）
+
+面向安卓 5.1 老车机（ECARX SX11M）与 CarWith 4.x / OPPO Car+ / vivo 的兼容性修复，版本号暂仍为 1.0.0（构建号 1）。
+
+**HiCar 无线连接**
+
+- 认证子通道开 RFCOMM 监听失败时新增「让位重开」：先快探 1 轮，确认车机蓝牙栈只给一个 RFCOMM 服务端后，让出控制监听（已 accept 的控制连接不断），避开仍被占用的 SCN 重开认证监听；`RfcommListeners` 补 `openOnChannel` / `nextChannelAvoiding`，`RfcommListenOptions` 传递避号与轮次。
+- `WifiProjectionGuard.end()` 去掉 `AtomicInteger.updateAndGet`（API 24 才有），避免安卓 5.1 连接收尾时 `NoClassDefFoundError` 闪退。
+
+**CarLink（安卓手机互联）**
+
+- 加密：`IccoaCrypto` 的 P-256 参数改为三级兜底（正常 → 从生成密钥读回 → 内置 NIST P-256 常量），兼容缺少 `AlgorithmParameters("EC")` provider 的旧 ROM。
+- 传输：按 API 22 / 16–20 / 30+ 分别反射调用 `startTethering` / `stopTethering`；复用车机原 SoftAP 配置保住 5GHz；5G 安全信道限 149/153/157/161/165，2.4G 限 1–11；按手机厂商上报真实频点（CarWith 4.x / OPPO）。
+- 发现：Android 4.1–4.4 无 BLE 广播时退回经典蓝牙 RFCOMM；carId 多级来源（bluetooth_address → sysfs wlan0 → WiFi MAC 预热缓存）；OPPO Car+ 7237 / vivo 7246 副屏端口；重连失败退避恢复广播。
+- 音频：OPPO 音频焦点 4000ms 丢失忽略窗口；`USAGE_ASSISTANT` 在 API 26 以下退回媒体用途；`AudioTrack`/解码缓冲走 `PlatformCompat` 兼容旧 API。
+- 配置：默认无线模式改为 SoftAP + P2P，并一次性迁移旧的 P2P_ONLY。
+
+**其他老车机适配**
+
+- `Context.checkSelfPermission` → `ContextCompat`；`Process.waitFor(long, TimeUnit)`、`TYPE_APPLICATION_OVERLAY`、`LocalOnlyHotspot` 等 API 26 能力按版本挡住；仪表烧录与投屏窗口类型兼容 API 22。
+
 ## 1.0.0（1）
 
 重新发布的合并版首发版本：一个安装包同时包含 HiCar、CarPlay 与 CarLink 三套接收端，版本号与云端 Release 对齐为 1.0.0（构建号 1）。

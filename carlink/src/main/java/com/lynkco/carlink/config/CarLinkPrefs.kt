@@ -35,8 +35,11 @@ enum class WirelessMode(val label: String) {
     P2P_ONLY("仅 Wi-Fi P2P（Android 5.1 推荐）");
 
     companion object {
+        /** 默认走 5GHz：车机热点（ch=149）优先，不可用时由 Wifi24gTransport 自动降级到 2.4GHz P2P。 */
+        val DEFAULT = SOFTAP_AND_P2P
+
         fun fromName(name: String?): WirelessMode =
-            values().firstOrNull { it.name == name } ?: P2P_ONLY
+            values().firstOrNull { it.name == name } ?: DEFAULT
     }
 }
 
@@ -67,8 +70,33 @@ class CarLinkPrefs(context: Context) {
         }
 
     var wirelessMode: WirelessMode
-        get() = WirelessMode.fromName(sp.getString(KEY_WIRELESS_MODE, WirelessMode.P2P_ONLY.name))
-        set(value) = sp.edit().putString(KEY_WIRELESS_MODE, value.name).apply()
+        get() {
+            migrateWirelessModeOnce()
+            return WirelessMode.fromName(sp.getString(KEY_WIRELESS_MODE, WirelessMode.DEFAULT.name))
+        }
+        set(value) = sp.edit()
+            .putString(KEY_WIRELESS_MODE, value.name)
+            .putBoolean(KEY_WIRELESS_MODE_MIGRATED, true)
+            .apply()
+
+    /**
+     * 一次性把旧的默认值「仅 Wi-Fi P2P」迁到新的默认值「车机热点 + P2P」（5GHz 优先）。
+     * 旧版 5.1 上 startTethering 反射签名不对，5GHz 热点根本起不来，才把 P2P 当默认；
+     * 签名修好后 5GHz 热点可用，默认值跟着改。用户之后手动选的其它模式不会被再次覆盖。
+     */
+    private fun migrateWirelessModeOnce() {
+        if (sp.getBoolean(KEY_WIRELESS_MODE_MIGRATED, false)) return
+        val stored = sp.getString(KEY_WIRELESS_MODE, null)
+        val next = if (stored == null || stored == WirelessMode.P2P_ONLY.name) {
+            WirelessMode.DEFAULT.name
+        } else {
+            stored
+        }
+        sp.edit()
+            .putString(KEY_WIRELESS_MODE, next)
+            .putBoolean(KEY_WIRELESS_MODE_MIGRATED, true)
+            .apply()
+    }
 
     /** 5GHz 优先（149），不可用时由 Wifi24gTransport 自动降级到 2.4GHz P2P GO；用户手动选择不会被覆盖。 */
     var wifi24gChannel: Int
@@ -203,6 +231,7 @@ class CarLinkPrefs(context: Context) {
 
         private const val KEY_CAR_NAME = "car_name"
         private const val KEY_WIRELESS_MODE = "wireless_mode"
+        private const val KEY_WIRELESS_MODE_MIGRATED = "wireless_mode_5g_migrated"
         private const val KEY_WIFI_24G_CHANNEL = "wifi_24g_channel"
         private const val KEY_FPS = "fps"
         private const val KEY_DPI = "dpi"

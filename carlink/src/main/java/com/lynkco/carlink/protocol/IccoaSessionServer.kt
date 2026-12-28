@@ -45,13 +45,15 @@ class IccoaSessionServer(
     private val onAppStateChanged: (appId: Int, pkg: String, state: Int, castChannelId: Int, rotation: Int) -> Unit = { _, _, _, _, _ -> },
     private val onDisconnected: (String) -> Unit,
     audioManager: AudioManager? = null,
+    /** 当前手机品牌（OPPO 的音频焦点冷却窗口需要它）。 */
+    private val vendorProvider: () -> PhoneVendor = { PhoneVendor.GENERIC },
 ) {
     private val running = AtomicBoolean(false)
     private val sessionGen = AtomicLong(0L)
     private val sendExec = Executors.newSingleThreadExecutor()
     private val sensorSendExec = Executors.newSingleThreadExecutor()
 
-    private val audioPlayer = IccoaAudioPlayer(audioManager, onLog)
+    private val audioPlayer = IccoaAudioPlayer(audioManager, onLog, vendorProvider)
 
     private var certServer: ServerSocket? = null
     private var authServer: ServerSocket? = null
@@ -371,7 +373,16 @@ class IccoaSessionServer(
                 Thread({ handler(sock) }, "Iccoa$name-Client").start()
             }
         } catch (t: Throwable) {
-            if (running.get()) onLog("ICCOA $name accept error: ${t.javaClass.simpleName}: ${t.message}")
+            if (running.get()) {
+                if (t is java.net.BindException) {
+                    onLog(
+                        "ICCOA $name 端口 $port 已被占用（大概率是车机自带的 UCarHu/亿连 等互联服务在后台跑），" +
+                            "本次会话无法建立：${t.message}",
+                    )
+                } else {
+                    onLog("ICCOA $name accept error: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
         }
     }
 

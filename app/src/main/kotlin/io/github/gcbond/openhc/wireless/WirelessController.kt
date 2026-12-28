@@ -1295,13 +1295,22 @@ class WirelessController(
         val executor = WirelessPlatformExecutor(
             // 设置里开了「使用外置蓝牙」并且 dongle 已经在跑时，走自建协议栈（系统蓝牙是厂商私有的，
             // 应用层开不了监听）；没开 / 没插 / 没起来时退回系统蓝牙，原厂路径不受影响。
-            openRfcomm = { name, uuid, events ->
+            openRfcomm = { name, uuid, events, options ->
                 val usb = externalBluetoothHost()
                 if (usb != null) {
                     AppLog.i(TAG, "[$id] 蓝牙监听走外置 USB dongle")
+                    // 外置 dongle 是自建协议栈，通道由它自己从空号里分配，不存在车机原生栈的单服务端槽位问题，
+                    // 会话层的避号/快探选项对它无意义（忽略即可），行为与之前完全一致。
                     usb.openRfcomm(name, uuid, events)
                 } else {
-                    RfcommServer(requireNotNull(adapter) { "系统蓝牙适配器不可用" }, name, uuid, events, "OpenHC-Rfcomm-$id")
+                    RfcommServer(
+                        requireNotNull(adapter) { "系统蓝牙适配器不可用" },
+                        name,
+                        uuid,
+                        events,
+                        "OpenHC-Rfcomm-$id",
+                        options,
+                    )
                 }
             },
             dialRfcomm = { address, uuid, channel, secure, events ->

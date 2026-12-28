@@ -112,9 +112,14 @@ class Wifi24gTransport(
         mode: com.lynkco.carlink.config.WirelessMode,
         preferredChannel: Int,
     ): Boolean {
-        onLog("setupTransport(mode=$mode, name=$carName, preferredChannel=$preferredChannel, sdk=${Build.VERSION.SDK_INT})")
+        // 安全信道：5G 只认 149/153/157/161/165（CH36/5180 会被车机 P2P 驱动拒绝），2.4G 只认 1..11。
+        val safeChannel = VendorCompatPolicy.selectSafeOperatingChannel(preferredChannel)
+        if (safeChannel != preferredChannel) {
+            onLog("preferredChannel=$preferredChannel 不在安全信道集合 -> 改用 ch=$safeChannel")
+        }
+        onLog("setupTransport(mode=$mode, name=$carName, preferredChannel=$safeChannel, sdk=${Build.VERSION.SDK_INT})")
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            return setupLegacyTransport(carName, preferredChannel)
+            return setupLegacyTransport(carName, safeChannel)
         }
         return when (mode) {
             com.lynkco.carlink.config.WirelessMode.P2P_ONLY -> {
@@ -123,14 +128,14 @@ class Wifi24gTransport(
                 false
             }
             com.lynkco.carlink.config.WirelessMode.SOFTAP_ONLY -> {
-                val ok = attachExistingSoftAp(carName, preferredChannel, allowP2pFallback = false)
+                val ok = attachExistingSoftAp(carName, safeChannel, allowP2pFallback = false)
                 if (!ok) {
                     onLog("WirelessMode=SOFTAP_ONLY -> existing SoftAP unavailable (P2P fallback disabled)")
                 }
                 ok
             }
             com.lynkco.carlink.config.WirelessMode.SOFTAP_AND_P2P -> {
-                attachExistingSoftAp(carName, preferredChannel, allowP2pFallback = true)
+                attachExistingSoftAp(carName, safeChannel, allowP2pFallback = true)
             }
         }
     }
@@ -346,7 +351,10 @@ class Wifi24gTransport(
             val ch = WifiConfiguration::class.java.getDeclaredField("apChannel").getInt(legacyCfg)
             channel = if (ch > 0) ch else if (apBand == 1) 149 else preferredChannel
         } catch (_: Throwable) {
+            // API 22 的 WifiConfiguration 里根本没有 apBand/apChannel，频段读不出来，
+            // 只能按车机当前配置给出的首选信道回报给手机。
             channel = if (apBand == 1) 149 else preferredChannel
+            onLog("SoftAP band/channel unreadable on API ${android.os.Build.VERSION.SDK_INT} -> report preferred ch=$channel")
         }
     }
 
@@ -370,14 +378,28 @@ class Wifi24gTransport(
             serviceField.isAccessible = true
             val service = serviceField.get(cm) ?: return false
             val iCmClass = Class.forName("android.net.IConnectivityManager")
-            val stopTethering = iCmClass.getDeclaredMethod(
-                "stopTethering",
-                Int::class.javaPrimitiveType,
-                String::class.java,
-            )
+            // 同 startTethering：API 22-29 是 stopTethering(int)，API 30+ 才多出 packageName。
+            val stopTethering4 = try {
+                iCmClass.getDeclaredMethod(
+                    "stopTethering",
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                )
+            } catch (_: NoSuchMethodException) {
+                null
+            }
+            val stopTethering1 = if (stopTethering4 == null) {
+                iCmClass.getDeclaredMethod("stopTethering", Int::class.javaPrimitiveType)
+            } else {
+                null
+            }
             tetheringStarting = true
-            onLog("recreateSystemSoftAp: stopping open SoftAP via stopTethering")
-            stopTethering.invoke(service, 0, context.packageName)
+            onLog("recreateSystemSoftAp: stopping open SoftAP via stopTethering(${if (stopTethering4 != null) "2-arg" else "1-arg"})")
+            if (stopTethering4 != null) {
+                stopTethering4.invoke(service, 0, context.packageName)
+            } else {
+                stopTethering1!!.invoke(service, 0)
+            }
             pollSoftApStoppedThenStart(wifiManager, carName, preferredChannel, allowP2pFallback, attempt = 0)
             true
         } catch (t: Throwable) {
@@ -459,9 +481,14 @@ class Wifi24gTransport(
             val targetBand = if (preferredChannel > 14) 1 else 0
             val targetChannel = if (preferredChannel in 1..14 || preferredChannel >= 36) preferredChannel else 6
 
-            val apCfg = WifiConfiguration().apply {
+            // Start from the head unit's own AP config when present: API 22 的 WifiConfiguration 没有
+            // apBand/apChannel 字段（隐藏字段是 API 23 才加的），频段只能由车机自己的配置决定。
+            // 复用原配置对象可以保住厂商塞进去的频段/国家码等字段，只覆盖 SSID / PSK / 加密方式，
+            // 这样 5GHz 热点才不会被我们改回 2.4GHz。
+            val apCfg = (existingCfg ?: WifiConfiguration()).apply {
                 SSID = targetSsid
                 preSharedKey = targetPsk
+                allowedKeyManagement.clear()
                 allowedKeyManagement.set(4) // WifiConfiguration.KeyMgmt.WPA2_PSK
             }
             try {
@@ -484,21 +511,64 @@ class Wifi24gTransport(
             serviceField.isAccessible = true
             val service = serviceField.get(cm) ?: return false
             val iCmClass = Class.forName("android.net.IConnectivityManager")
-            val startTethering = iCmClass.getDeclaredMethod(
-                "startTethering",
-                Int::class.javaPrimitiveType,
-                android.os.ResultReceiver::class.java,
-                Boolean::class.javaPrimitiveType,
-                String::class.java,
-            )
+            // Android 5.1 (API 22) - 9 的 AIDL 是 startTethering(int, ResultReceiver, boolean)，
+            // 只有 API 30+ 才多出 String packageName 参数。之前只按 4 参反射，5.1 上必然
+            // NoSuchMethodException，5GHz 车机热点这条路等于完全走不通。
+            val startTethering4 = try {
+                iCmClass.getDeclaredMethod(
+                    "startTethering",
+                    Int::class.javaPrimitiveType,
+                    android.os.ResultReceiver::class.java,
+                    Boolean::class.javaPrimitiveType,
+                    String::class.java,
+                )
+            } catch (_: NoSuchMethodException) {
+                null
+            }
+            val startTethering3 = if (startTethering4 == null) {
+                try {
+                    iCmClass.getDeclaredMethod(
+                        "startTethering",
+                        Int::class.javaPrimitiveType,
+                        android.os.ResultReceiver::class.java,
+                        Boolean::class.javaPrimitiveType,
+                    )
+                } catch (_: NoSuchMethodException) {
+                    null
+                }
+            } else {
+                null
+            }
+            // Android 4.1–4.4（API 16–20）的 AIDL 只有 2 参 startTethering(int, ResultReceiver)
+            val startTethering2 = if (startTethering4 == null && startTethering3 == null) {
+                iCmClass.getDeclaredMethod(
+                    "startTethering",
+                    Int::class.javaPrimitiveType,
+                    android.os.ResultReceiver::class.java,
+                )
+            } else {
+                null
+            }
             tetheringStarting = true
-            onLog("Starting system SoftAP via startTethering: SSID=$targetSsid band=${if (targetBand == 1) "5G" else "2.4G"} ch=$targetChannel")
+            val argStyle = when {
+                startTethering4 != null -> "4-arg"
+                startTethering3 != null -> "3-arg"
+                else -> "2-arg(API16-20)"
+            }
+            onLog(
+                "Starting system SoftAP via startTethering($argStyle): " +
+                    "SSID=$targetSsid band=${if (targetBand == 1) "5G" else "2.4G"} ch=$targetChannel",
+            )
             val receiver = object : android.os.ResultReceiver(mainHandler) {
                 override fun onReceiveResult(resultCode: Int, resultData: android.os.Bundle?) {
                     onLog("startTethering resultCode=$resultCode")
                 }
             }
-            startTethering.invoke(service, 0, receiver, true, context.packageName)
+            when {
+                startTethering4 != null -> startTethering4.invoke(service, 0, receiver, true, context.packageName)
+                startTethering3 != null -> startTethering3.invoke(service, 0, receiver, true)
+                else -> startTethering2!!.invoke(service, 0, receiver)
+            }
             pollSystemSoftApReady(wifiManager, targetSsid, targetPsk, targetChannel, allowP2pFallback, attempt = 0)
             true
         } catch (t: Throwable) {
@@ -550,6 +620,14 @@ class Wifi24gTransport(
     @SuppressLint("MissingPermission")
     @Synchronized
     private fun startLocalOnlyHotspot(preferredChannel: Int, allowP2pFallback: Boolean): Boolean {
+        // LocalOnlyHotspot 整套（WifiManager.startLocalOnlyHotspot / LocalOnlyHotspotCallback /
+        // LocalOnlyHotspotReservation）都是 API 26 才有的。安卓 5.1 上连这个内部类都不存在，
+        // 走进去只会 NoClassDefFoundError（原来靠外层 catch(Throwable) 兜成 false，但每次都要抛一次）。
+        // 这里直接跳过，交给上层退回系统 SoftAP / Wi-Fi P2P。
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            onLog("LocalOnlyHotspot 需要 Android 8.0（本机 API ${android.os.Build.VERSION.SDK_INT}），跳过")
+            return false
+        }
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             ?: return false
         if (localOnlyHotspotReservation != null || localOnlyHotspotStarting) {
@@ -638,9 +716,13 @@ class Wifi24gTransport(
 
     @Synchronized
     fun release() {
-        try {
-            localOnlyHotspotReservation?.close()
-        } catch (_: Throwable) {
+        // LocalOnlyHotspotReservation 是 API 26 的类型，安卓 5.1 上没有这个类；
+        // 字段一直是 null，但直接引用 close() 会让这条 invoke 带着不存在的类，先按版本挡一层。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                localOnlyHotspotReservation?.close()
+            } catch (_: Throwable) {
+            }
         }
         localOnlyHotspotReservation = null
         localOnlyHotspotBssid = null
@@ -780,12 +862,25 @@ class Wifi24gTransport(
         // ICCOA ServerConnectionInfo "type" (verified against UCarHu ShareLinkService):
         // 1001 = Wi-Fi P2P GO, 1002 = SoftAP (all brands including vivo/OPPO/Xiaomi).
         val wireType = resolveWireConnectType(connectType)
+        // 频率上报策略：CarWith 4.x 只认 freq != 0 的 ServerConnectionInfo（freq==0 会静默放弃且不重试），
+        // OPPO Car+ 会把 freq<=0 当成 5GHz，所以小米/OPPO 一律按安全信道回一个真实频点。
+        val vendor = VendorCompatPolicy.detectVendor(phoneManufacturer)
+        val reportedFreq = VendorCompatPolicy.resolveReportedFrequencyMhz(
+            reportedChannel = channel,
+            vendor = vendor,
+            preferredChannel = if (channel in 1..14 || channel in VendorCompatPolicy.SAFE_5G_CHANNELS) {
+                channel
+            } else {
+                VendorCompatPolicy.DEFAULT_SAFE_5G_CHANNEL
+            },
+            phoneBand = if (channel > 14) 1 else 0,
+        )
         return JSONObject().apply {
             put("name", carName)
             put("ssid", ssid)
             put("psk", passphrase)
             put("mac", reportedMac)
-            put("freq", channelToFreq(channel))
+            put("freq", reportedFreq)
             put("port", 0)
             put("type", wireType)
         }

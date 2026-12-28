@@ -1874,8 +1874,11 @@ private class AudioRenderer(
             else AudioAttributes.USAGE_VOICE_COMMUNICATION
         AudioChannel.ASSISTANT ->
 
+            // USAGE_ASSISTANT 是 API 26 才有的用途；安卓 5.1 的 setUsage 白名单里没有 16，传进去会
+            // 抛 IllegalArgumentException。低版本退回媒体用途（也避免被映射成 STREAM_SYSTEM 太小声）。
             if (voiceRoutedToMedia) AudioAttributes.USAGE_MEDIA
-            else AudioAttributes.USAGE_ASSISTANT
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) AudioAttributes.USAGE_ASSISTANT
+            else AudioAttributes.USAGE_MEDIA
         AudioChannel.NAVIGATION ->
 
             if (voiceRoutedToMedia) AudioAttributes.USAGE_MEDIA

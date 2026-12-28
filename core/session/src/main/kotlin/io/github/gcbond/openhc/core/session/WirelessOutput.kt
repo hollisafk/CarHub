@@ -55,8 +55,19 @@ sealed class WirelessAction : WirelessOutput {
         val uuid: UUID,
         val acceptId: Int,
         val needChannelNumber: Boolean,
+        /**
+         * 自动分配通道号时要避开的号：这个号上还有一条活着的连接（典型：控制通道已连上，
+         * 它的监听刚被让出来，但连接还在，SCN 仍被占着）。平台发现分到它时改用固定的别的通道号开。
+         */
+        val avoidChannel: Int? = null,
+        /**
+         * 只试一轮就报失败（快探）：先花最小代价确认「是不是监听槽位被占」，
+         * 失败后会话好立刻换策略（让出控制监听重开），别按冷启动重试耗掉手机的等待超时。
+         */
+        val quickProbe: Boolean = false,
     ) : WirelessAction() {
-        override fun toString() = "ListenRfcomm($id, ${channel.name}, $uuid, 接受为 $acceptId)"
+        override fun toString() = "ListenRfcomm($id, ${channel.name}, $uuid, 接受为 $acceptId" +
+            (avoidChannel?.let { "，避开通道 $it" } ?: "") + (if (quickProbe) "，快探" else "") + ")"
     }
 
     /** 把 [bytes] 原样写到 RFCOMM 连接 [id]（已是完整的线上字节）。写失败调 `onIoError`。 */

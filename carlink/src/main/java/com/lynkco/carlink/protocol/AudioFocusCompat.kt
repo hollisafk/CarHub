@@ -22,7 +22,7 @@ internal object AudioFocusCompat {
 
     fun request(
         audioManager: AudioManager,
-        attributes: AudioAttributes,
+        attributes: AudioAttributes?,
         legacyStreamType: Int,
         gain: Int,
         onFocusChange: (Int) -> Unit,
@@ -30,7 +30,7 @@ internal object AudioFocusCompat {
         val listener = AudioManager.OnAudioFocusChangeListener { change ->
             onFocusChange(change)
         }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && attributes != null) {
             Api26AudioFocus.request(audioManager, attributes, gain, listener)
         } else {
             @Suppress("DEPRECATION")

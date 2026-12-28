@@ -22,7 +22,10 @@ import com.lynkco.carlink.protocol.IccoaAudioPlayer
 import com.lynkco.carlink.protocol.IccoaCrypto
 import com.lynkco.carlink.protocol.IccoaProto
 import com.lynkco.carlink.protocol.IccoaSessionServer
+import com.lynkco.carlink.protocol.ReconnectBackoff
 import com.lynkco.carlink.protocol.UibcInputClient
+import com.lynkco.carlink.protocol.VendorCompatPolicy
+import com.lynkco.carlink.protocol.PhoneVendor
 import com.lynkco.carlink.protocol.WfdStreamSink
 import com.lynkco.carlink.protocol.Wifi24gTransport
 import java.security.KeyPair
@@ -215,6 +218,17 @@ class CarLinkManager(
                     protocolCompat10Provider = { true },
                 )
             },
+            // Android 4.1–4.4 的系统蓝牙没有 BLE 广播，走经典蓝牙 RFCOMM（同 HiCar 的做法）。
+            classic = {
+                com.lynkco.carlink.protocol.ClassicBtDiscovery(
+                    context = context,
+                    onLog = { appendLog(it) },
+                    onPinGenerated = { pin -> onBlePinGenerated(pin) },
+                    onPhoneBleConnected = { mac -> onPhoneBleConnected(mac) },
+                    wifiInfoProvider = { mfg -> bleWifiInfo(mfg) },
+                    carNameProvider = { prefs.carName },
+                )
+            },
         )
 
     /** 配对码变了：刷新界面状态。 */
@@ -258,6 +272,7 @@ class CarLinkManager(
         hasPairedPhoneProvider = { loadLastPairedPin() != null },
         authKeyPair = loadOrCreateAuthKeyPair(),
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager,
+        vendorProvider = { phoneVendor() },
         onLog = { appendLog(it) },
         onAuthenticated = { phoneIp ->
             sessionActive = true
@@ -266,6 +281,10 @@ class CarLinkManager(
                 saveLastPairedPin(bleServer.currentPin)
             }
             bleServer.pauseForActiveSession()
+            reconnectFailureStreak = ReconnectBackoff.resetStreak()
+            // 副屏通道端口按手机生态选：OPPO Car+ 7237，vivo/其他 7246。
+            activeSecondaryPort = secondaryRtspPort()
+            appendLog("手机品牌判定 ${phoneVendor()} -> 副屏通道 ch=$activeSecondaryPort")
             primarySink.connectToPhoneRtsp(phoneIp, forceReconnect = true)
             val fusionActive = !sessionServer.sessionCompat1x &&
                 (sessionServer.lastPhoneWorkModes and IccoaProto.WorkModes.MULTI_SCREEN_FUSION_2_0) != 0
@@ -374,7 +393,7 @@ class CarLinkManager(
                         }
                     } else if (!secondaryChannelGranted && !secondaryChannelRequested) {
                         secondaryChannelRequested = true
-                        sessionServer.sendRequestNewClusterChannel(IccoaProto.Ports.RTSP_SECONDARY_CLUSTER)
+                        sessionServer.sendRequestNewClusterChannel(secondaryRtspPort())
                     } else {
                         val phoneIp = state.peerDeviceId
                         if (phoneIp.isNotEmpty() && !clusterSink.isRtspConnected()) {
@@ -584,6 +603,10 @@ class CarLinkManager(
 
     @Volatile
     private var sessionActive = false
+
+    /** 连续「无线链路类失败」次数，用于重新广播的指数退避。 */
+    @Volatile
+    private var reconnectFailureStreak = 0
 
     private var discoveredMapApp: IccoaProto.PhoneAppInfo? = null
     private var clusterW = 1280
@@ -903,7 +926,7 @@ class CarLinkManager(
                         appendLog("CARLAUNCHER START -> ch=$secPort $launcherPkg (id=$launcherAppId) [scheme 2 switch]")
                         clusterSink.requestIdrFrame()
                     } else if (!secondaryChannelGranted) {
-                        sessionServer.sendRequestNewClusterChannel(IccoaProto.Ports.RTSP_SECONDARY_CLUSTER)
+                        sessionServer.sendRequestNewClusterChannel(secondaryRtspPort())
                     } else {
                         val phoneIp = state.peerDeviceId
                         if (phoneIp.isNotEmpty()) {
@@ -1717,7 +1740,7 @@ class CarLinkManager(
             return
         }
         secondaryChannelGranted = false
-        sessionServer.sendRequestNewClusterChannel(IccoaProto.Ports.RTSP_SECONDARY_CLUSTER)
+        sessionServer.sendRequestNewClusterChannel(secondaryRtspPort())
         mainHandler.postDelayed({
             if (sessionActive && !clusterSink.isRtspConnected()) {
                 appendLog("SECRTSP:7246 not connected within 5s -> switching cluster to NAVI_CARD dual-screen mode")
@@ -1936,8 +1959,41 @@ class CarLinkManager(
                 statusDetail = reason,
             )
         }
-        bleServer.resumeAfterSession()
+        resumeAdvertisingWithBackoff(reason)
     }
+
+    /**
+     * 会话结束后的重新广播：无线链路类失败按 1.2s→2.4s→4.8s→8s 指数退避，
+     * 给手机侧 P2P/SoftAP 和车机热点都留出干净的回收窗口（固定间隔秒级重播会互相打架）；
+     * 主动断开、纯服务端事件仍然立刻恢复。
+     */
+    private fun resumeAdvertisingWithBackoff(reason: String) {
+        val renderedAnyFrame = primarySink.hasRenderedFrame || clusterSink.hasRenderedFrame
+        val wirelessFailure = ReconnectBackoff.isWirelessBringupFailure(reason, renderedAnyFrame)
+        reconnectFailureStreak = ReconnectBackoff.streakAfterFailure(reconnectFailureStreak, wirelessFailure)
+        val delayMs = ReconnectBackoff.nextDelayMs(wirelessFailure, reconnectFailureStreak)
+        if (delayMs <= ReconnectBackoff.BASE_MS) {
+            appendLog("BLE 重新广播：立即恢复 (wirelessFailure=$wirelessFailure)")
+            bleServer.resumeAfterSession()
+            return
+        }
+        appendLog("BLE 重新广播：退避 ${delayMs}ms (wirelessFailure=$wirelessFailure streak=$reconnectFailureStreak)")
+        mainHandler.postDelayed({
+            if (!sessionActive && started && !bleServer.advertisingRunning) {
+                bleServer.resumeAfterSession()
+            }
+        }, delayMs)
+    }
+
+    /** 按 BLE ClientInfo 判定当前手机品牌；未识别一律按通用 ICCOA 处理。 */
+    private fun phoneVendor(): PhoneVendor =
+        VendorCompatPolicy.detectVendor(
+            manufacturer = bleServer.lastPhoneManufacturer,
+            model = bleServer.lastPhoneModel,
+        )
+
+    /** 副屏/仪表通道端口：OPPO Car+ 用 7237，其他生态用 7246。 */
+    private fun secondaryRtspPort(): Int = VendorCompatPolicy.defaultSecondaryRtspPort(phoneVendor())
 
     private fun buildCarConfigSpec(): IccoaProto.CarConfigSpec {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager

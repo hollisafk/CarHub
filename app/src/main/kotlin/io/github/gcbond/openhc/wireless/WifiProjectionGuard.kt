@@ -51,7 +51,13 @@ object WifiProjectionGuard {
     /** 投屏结束（或一路结束）时调用。可重入，计数归零才真正放锁。任意线程调用。 */
     @Synchronized
     fun end(context: Context) {
-        val now = depth.updateAndGet { if (it > 0) it - 1 else 0 }
+        // 不能用 AtomicInteger.updateAndGet：它是 Java 8 / API 24 才有的方法，传进去的 lambda 会变成一个
+        // 实现 java.util.function.IntUnaryOperator 的类，安卓 7.0 以下没有这个接口——类一加载就抛
+        // NoClassDefFoundError（安卓 5.1 车机实测：连接一收尾整个进程就闪退）。方法本身是 @Synchronized，
+        // 普通读改写就够。
+        val current = depth.get()
+        val now = if (current > 0) current - 1 else 0
+        depth.set(now)
         if (now > 0) {
             DiagnosticLog.log(TAG, "投屏还有 $now 层在用，先不放 WiFi 锁")
             return

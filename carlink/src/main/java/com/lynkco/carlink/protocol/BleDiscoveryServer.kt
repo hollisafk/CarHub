@@ -15,6 +15,8 @@ import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
@@ -75,6 +77,10 @@ class BleDiscoveryServer(
     private var isAdvertising = false
     @Volatile
     private var lastAdvertiseStartAt = 0L
+
+    /** 广播 carId 的缓存（算一次就固定，避免每次重启广播都去读系统设置）。 */
+    @Volatile
+    private var cachedCarId: ByteArray? = null
 
     /** 广播是否已经在跑（给上层做「别重复重启」判断，重复 start 只会拿到 code=3 ALREADY_STARTED）。 */
     override val advertisingRunning: Boolean
@@ -151,6 +157,7 @@ class BleDiscoveryServer(
         pausedForSession = false
         currentPin = generatePin()
         onLog("BLE start: active=true pin=$currentPin nearby=${nearbyPermissionState()}")
+        prewarmCarId()
         onPinGenerated(currentPin)
         if (!btReceiverRegistered) {
             try {
@@ -355,7 +362,7 @@ class BleDiscoveryServer(
         val compat15 = protocolCompat10Provider()
         val verMajor: Byte = if (compat15) 0x01 else 0x02
         val verMinor: Byte = if (compat15) 0x05 else 0x00
-        val macBytes = readRealBtMacBytes()
+        val macBytes = carIdBytes()
         val servicePayload = byteArrayOf(
             verMajor, verMinor,                 // 2.0 (vivo dual-stream default) or 1.5 (Xiaomi/OPPO compat)
             serialByte.toByte(),                // serial number (1B)
@@ -540,7 +547,7 @@ class BleDiscoveryServer(
     }
 
     override fun diagnosticSnapshot(): String = buildString {
-        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        val adapter = systemBluetoothAdapter()
         appendLine("active=$active pausedForSession=$pausedForSession isAdvertising=$isAdvertising")
         appendLine("nearbyPermissions=${nearbyPermissionState()}")
         appendLine("gattRegistered=${gattServer != null} lastGattError='$lastGattError'")
@@ -559,10 +566,24 @@ class BleDiscoveryServer(
             "advertise=${ok(android.Manifest.permission.BLUETOOTH_ADVERTISE)}"
     }
 
+    /**
+     * 取系统蓝牙适配器。Android 4.1/4.2（API 16/17）没有 [BluetoothManager] 这个类，
+     * 只能用老的 [BluetoothAdapter.getDefaultAdapter]，否则会 NoClassDefFoundError。
+     */
+    @Suppress("DEPRECATION")
+    private fun systemBluetoothAdapter(): BluetoothAdapter? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        } else {
+            BluetoothAdapter.getDefaultAdapter()
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
     private fun safeAdapterDesc(): String {
         return try {
-            val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            val a = bm?.adapter
+            val a = systemBluetoothAdapter()
             if (a == null) "null" else "enabled=${a.isEnabled} state=${a.state} name=${a.name}"
         } catch (t: Throwable) {
             "err:${t.javaClass.simpleName}:${t.message}"
@@ -575,17 +596,78 @@ class BleDiscoveryServer(
         return json.toString().toByteArray(Charsets.UTF_8)
     }
 
-    private fun readRealBtMacBytes(): ByteArray {
-        val macStr = try {
-            android.provider.Settings.Secure.getString(context.contentResolver, "bluetooth_address")
-        } catch (_: Throwable) {
-            null
-        }.orEmpty()
-        val parts = macStr.split(":")
-        if (parts.size == 6) {
-            return ByteArray(6) { i -> parts[i].toIntOrNull(16)?.toByte() ?: 0 }
+    /**
+     * 广播里的 carId（手机端用它认车）。
+     *
+     * 只允许用"不碰 WiFi 服务 binder"的便宜来源，且在广播路径上算一次就缓存：
+     * 1. `Settings.Secure["bluetooth_address"]`（有值才用；5.1 上常被厂商写成全 0）
+     * 2. `/sys/class/net/wlan0/address`（普通文件读，5.1 上能拿到真 MAC）
+     * 3. 固定兜底
+     *
+     * 绝不能在广播路径上同步调 `WifiManager.getConnectionInfo()`：5.1 的 WifiService
+     * 正在重启/P2P 建组时这个调用会长时间不返回，把广播线程卡死，手机端就既扫不到也不弹窗。
+     * WiFi MAC 只在后台预热线程里读，读到后给下一次广播（60s watchdog 重启时）用。
+     */
+    private fun carIdBytes(): ByteArray {
+        cachedCarId?.let { return it }
+        parseMacBytes(readSecureBluetoothAddress())?.let { return cacheCarId(it, "bluetooth_address") }
+        parseMacBytes(readSysfsWlanMac())?.let { return cacheCarId(it, "sysfs wlan0") }
+        return DEFAULT_CAR_ID
+    }
+
+    private fun cacheCarId(bytes: ByteArray, source: String): ByteArray {
+        cachedCarId = bytes
+        onLog("BLE carId=$source -> ${bytes.joinToString(":") { "%02X".format(it) }}")
+        return bytes
+    }
+
+    /** 后台预热：只在这里碰 WifiManager，算出来留给之后的广播用。 */
+    private fun prewarmCarId() {
+        if (cachedCarId != null) return
+        Thread({
+            try {
+                val mac = parseMacBytes(readWifiMacAddress()) ?: return@Thread
+                if (cachedCarId == null) cacheCarId(mac, "wifi connectionInfo")
+            } catch (_: Throwable) {
+                // 预热失败无所谓，advertise 会继续用便宜来源/兜底值
+            }
+        }, "carlink-carid-prewarm").apply { isDaemon = true }.start()
+    }
+
+    private fun readSecureBluetoothAddress(): String? = try {
+        android.provider.Settings.Secure.getString(context.contentResolver, "bluetooth_address")
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun readSysfsWlanMac(): String? = try {
+        java.io.File("/sys/class/net/wlan0/address").readText().trim()
+    } catch (_: Throwable) {
+        null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readWifiMacAddress(): String? = try {
+        val wifi = context.applicationContext
+            .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        wifi?.connectionInfo?.macAddress
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** 只接受看着像真的 MAC：6 段十六进制、不全 0、不是占位 02:00:00:00:00:00。 */
+    private fun parseMacBytes(value: String?): ByteArray? {
+        val parts = value?.trim()?.split(":") ?: return null
+        if (parts.size != 6) return null
+        val bytes = ByteArray(6)
+        for (i in 0 until 6) {
+            val octet = parts[i].toIntOrNull(16) ?: return null
+            if (octet !in 0..0xFF) return null
+            bytes[i] = octet.toByte()
         }
-        return byteArrayOf(0x02, 0x00, 0x00, 0x82.toByte(), 0x0A, 0x01)
+        if (bytes.all { it == 0.toByte() }) return null
+        if (bytes.contentEquals(byteArrayOf(0x02, 0, 0, 0, 0, 0))) return null
+        return bytes
     }
 
     private fun generatePin(): String = "%06d".format(random.nextInt(1_000_000))
@@ -593,6 +675,9 @@ class BleDiscoveryServer(
     companion object {
         private const val WATCHDOG_MS = 60_000L
         private const val ADVERTISE_FAILED_ALREADY_STARTED = 3
+
+        /** carId 兜底值（读不到任何真 MAC 时用，和改造前一致，保证不改变老行为）。 */
+        private val DEFAULT_CAR_ID = byteArrayOf(0x02, 0x00, 0x00, 0x82.toByte(), 0x0A, 0x01)
         val ADV_SERVICE_UUID: UUID = UUID.fromString("0000FCFB-0000-1000-8000-00805F9B34FB")
         val ADV_CAR_INFO_1_UUID: UUID = UUID.fromString("00000001-0000-1000-8000-00805F9B34FB")
         val ADV_CAR_INFO_2_UUID: UUID = UUID.fromString("00000002-0000-1000-8000-00805F9B34FB")

@@ -201,7 +201,23 @@ object DiagnosticExporter {
             } catch (t: Throwable) {
                 out.write("\n[stream read error: ${t.javaClass.simpleName}: ${t.message}]\n".toByteArray())
             }
-            if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            // Process.waitFor(long, TimeUnit) only exists from API 26; on Android 5.1 it throws
+            // NoSuchMethodError, which silently killed every shell section of the export.
+            val finished = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            } else {
+                val waiter = Thread {
+                    try {
+                        proc.waitFor()
+                    } catch (_: Throwable) {
+                    }
+                }
+                waiter.isDaemon = true
+                waiter.start()
+                waiter.join(timeoutMs)
+                !waiter.isAlive
+            }
+            if (!finished) {
                 proc.destroy()
                 out.write("\n[command timed out after ${timeoutMs}ms: $command]\n".toByteArray())
             }

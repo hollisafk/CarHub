@@ -122,7 +122,7 @@ class WirelessPlatformExecutorTest {
         val events = ArrayList<WirelessEvent>()
         val logs = ArrayList<String>()
         val executor = WirelessPlatformExecutor(
-            openRfcomm = { name, uuid, events -> FakeEndpoint(name, uuid, events).also { endpoints += it } },
+            openRfcomm = { name, uuid, events, _ -> FakeEndpoint(name, uuid, events).also { endpoints += it } },
             dialRfcomm = { address, uuid, channel, secure, events -> FakeDial(address, uuid, channel, events).also { dials += it } },
             startHotspot = { events -> FakeHotspot(events).also { hotspots += it } },
             results = results,
