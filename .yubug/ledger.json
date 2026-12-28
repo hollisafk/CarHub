@@ -5,6 +5,16 @@
   "repo_url": "https://github.com/hollisafk/CarHub",
   "versions": [
     {
+      "version": "1.0.1",
+      "node": "HEAD",
+      "type": "patch",
+      "branch": "main",
+      "note": "CarHub v1.0.1：面向安卓 5.1 老车机（ECARX SX11M）与 CarWith 4.x / OPPO Car+ / vivo 的兼容修复，含 RFCOMM 单槽位让位重开、P-256 参数兜底、5G 热点与品牌音频适配",
+      "tech_note": "versionCode 2 / versionName 1.0.1；构建号高于 1.0.0，可直接覆盖安装；纳入 14 个强依赖源码与外置蓝牙/发现路由模块，恢复误删的根目录文档；release 签名 CN=OpenHC DiPlay Merged 与内置连接参数不变；安装包约 5.0 MB",
+      "note_revisions": [],
+      "release": "https://github.com/hollisafk/CarHub/releases/tag/v1.0.1"
+    },
+    {
       "version": "1.0.0",
       "node": "HEAD",
       "type": "major",
