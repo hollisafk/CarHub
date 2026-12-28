@@ -136,7 +136,8 @@ class RfcommServer(
         // 认证通道号由会话经控制连接告诉手机，不依赖 SDP）。
         val firstChannel = RfcommChannel.read(listener)
         val avoid = options.avoidChannel
-        if (avoid != null && firstChannel == avoid && !isListenerClosed()) {
+        // 防御：读不到通道号时 firstChannel 为 0，只有有效避让号才值得重开。
+        if (avoid != null && RfcommChannel.isValid(avoid) && firstChannel == avoid && !isListenerClosed()) {
             android.util.Log.w(TAG, "自动分配到仍被存活控制连接占用的通道 $firstChannel（要求避开 $avoid），改固定通道重开")
             closeQuietly(listener)
             val fixedChannel = RfcommListeners.nextChannelAvoiding(avoid)

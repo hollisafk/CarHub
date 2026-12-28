@@ -46,8 +46,8 @@ class HciProtocolTest {
         assertEquals(0x04, mask[2].toInt() and 0x04)
         // 事件码 0x3D → 第 7 字节第 4 位
         assertEquals(0x10, mask[7].toInt() and 0x10)
-        // 不开 LE Meta（0x3E）
-        assertEquals(0, mask[7].toInt() and 0x20)
+        // 开 LE Meta（0x3E）：反向连接要收 LE 广播报告
+        assertEquals(0x20, mask[7].toInt() and 0x20)
     }
 
     @Test

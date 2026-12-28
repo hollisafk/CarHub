@@ -12,4 +12,11 @@ package io.github.gcbond.openhc.platform.bluetooth
 data class RfcommListenOptions(
     val avoidChannel: Int? = null,
     val rounds: Int = RfcommListeners.ROUNDS,
-)
+) {
+    init {
+        require(avoidChannel == null || RfcommChannel.isValid(avoidChannel)) {
+            "要避开的 RFCOMM 通道号必须在 ${RfcommChannel.MIN}..${RfcommChannel.MAX}：$avoidChannel"
+        }
+        require(rounds >= 1) { "至少试一轮" }
+    }
+}

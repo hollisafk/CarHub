@@ -96,7 +96,7 @@ object RfcommListeners {
         sleep: (Long) -> Unit = { Thread.sleep(it) },
         cancelled: () -> Boolean = { false },
     ): Attempt {
-        require(channel in 1..MAX_CHANNEL) { "RFCOMM 通道号必须在 1..$MAX_CHANNEL：$channel" }
+        requireValidChannel(channel)
         return openWithRetry(
             openers = listOf(
                 "按通道 $channel 不加密监听" to {
@@ -114,14 +114,22 @@ object RfcommListeners {
     }
 
     /**
-     * 给定要避开的通道号，按「优先 +1、到顶回绕到 1」选一个 1..[MAX_CHANNEL] 内、且不等于 [occupied] 的号。
+     * 给定要避开的通道号，按「优先 +1、到顶回绕到 1」选一个 1..[maxChannel] 内、且不等于 [occupied] 的号。
      * 1..30 有 30 个号，必然选得出（[MAX_CHANNEL] 远大于 1）。
+     *
+     * 通道号是反射调系统隐藏接口时要传给蓝牙栈的实参，越界值没有意义；[maxChannel] 至少为 2，
+     * 否则 1..[maxChannel] 里没有第二个号可选。非法入参直接失败，不静默返回越界或未避开的号。
      */
     fun nextChannelAvoiding(occupied: Int, maxChannel: Int = MAX_CHANNEL): Int {
-        var candidate = occupied + 1
-        if (candidate > maxChannel) candidate = 1
-        if (candidate == occupied) candidate = if (occupied >= maxChannel) 1 else occupied + 1
-        return candidate
+        require(maxChannel in 2..MAX_CHANNEL) { "RFCOMM 通道上限必须在 2..$MAX_CHANNEL：$maxChannel" }
+        requireValidChannel(occupied)
+        require(occupied <= maxChannel) { "RFCOMM 被占用通道号必须在 1..$maxChannel：$occupied" }
+        return if (occupied == maxChannel) 1 else occupied + 1
+    }
+
+    /** 校验 RFCOMM 通道号落在 1..[MAX_CHANNEL]，供按通道号开监听与避号共用。 */
+    internal fun requireValidChannel(channel: Int) {
+        require(channel in 1..MAX_CHANNEL) { "RFCOMM 通道号必须在 1..$MAX_CHANNEL：$channel" }
     }
 
     /**
@@ -485,8 +493,8 @@ object RfcommListeners {
     /** 每个用户占的 uid 区间，用来从 uid 反推用户号。 */
     private const val PER_USER_RANGE = 100000
 
-    /** RFCOMM 通道号上限（`BluetoothSocket.MAX_RFCOMM_CHANNEL`）。 */
-    internal const val MAX_CHANNEL = 30
+    /** RFCOMM 通道号上限（`BluetoothSocket.MAX_RFCOMM_CHANNEL`），与 [RfcommChannel.MAX] 同源。 */
+    internal const val MAX_CHANNEL = RfcommChannel.MAX
 
     /**
      * 开监听最多试几轮。和这台车机蓝牙协议栈里 `BluetoothOppRfcommListener` / `BluetoothPbapService`

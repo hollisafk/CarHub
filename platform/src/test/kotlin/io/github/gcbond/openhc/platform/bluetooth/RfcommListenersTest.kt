@@ -3,6 +3,7 @@ package io.github.gcbond.openhc.platform.bluetooth
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -172,5 +173,59 @@ class RfcommListenersTest {
         val probe = RfcommListeners.Probe("按通道号开监听也不行", "不加密通道开法：全部通道都不行（Error: -1）")
         assertEquals("按通道号开监听也不行", probe.conclusion)
         assertTrue(probe.detail.contains("Error: -1"))
+    }
+
+    @Test
+    fun nextChannelAvoidingPrefersPlusOne() {
+        assertEquals(2, RfcommListeners.nextChannelAvoiding(1))
+        assertEquals(3, RfcommListeners.nextChannelAvoiding(2))
+        assertEquals(RfcommListeners.MAX_CHANNEL, RfcommListeners.nextChannelAvoiding(RfcommListeners.MAX_CHANNEL - 1))
+    }
+
+    @Test
+    fun nextChannelAvoidingWrapsAtUpperBound() {
+        assertEquals(1, RfcommListeners.nextChannelAvoiding(RfcommListeners.MAX_CHANNEL))
+        assertEquals(2, RfcommListeners.nextChannelAvoiding(1, maxChannel = 2))
+        assertEquals(1, RfcommListeners.nextChannelAvoiding(2, maxChannel = 2))
+    }
+
+    @Test
+    fun nextChannelAvoidingAlwaysStaysInRangeAndAvoidsOccupied() {
+        for (occupied in 1..RfcommListeners.MAX_CHANNEL) {
+            val candidate = RfcommListeners.nextChannelAvoiding(occupied)
+            assertTrue(candidate in 1..RfcommListeners.MAX_CHANNEL, "通道 $occupied 的避让结果越界：$candidate")
+            assertTrue(candidate != occupied, "通道 $occupied 的避让结果没有避开自己")
+        }
+    }
+
+    @Test
+    fun nextChannelAvoidingRejectsInvalidOccupied() {
+        for (occupied in listOf(Int.MIN_VALUE, -1, 0, RfcommListeners.MAX_CHANNEL + 1, Int.MAX_VALUE)) {
+            assertFailsWith<IllegalArgumentException> { RfcommListeners.nextChannelAvoiding(occupied) }
+        }
+    }
+
+    @Test
+    fun nextChannelAvoidingRejectsInvalidMaxChannel() {
+        // maxChannel=1 时 1..1 里没有第二个号可选，同样属于非法输入。
+        for (max in listOf(Int.MIN_VALUE, -1, 0, 1, RfcommListeners.MAX_CHANNEL + 1, Int.MAX_VALUE)) {
+            assertFailsWith<IllegalArgumentException> { RfcommListeners.nextChannelAvoiding(1, max) }
+        }
+    }
+
+    @Test
+    fun nextChannelAvoidingRejectsOccupiedAboveMax() {
+        assertFailsWith<IllegalArgumentException> { RfcommListeners.nextChannelAvoiding(5, 3) }
+        assertFailsWith<IllegalArgumentException> { RfcommListeners.nextChannelAvoiding(3, 2) }
+    }
+
+    @Test
+    fun channelRangeValidationAcceptsEdgesAndRejectsOutOfRange() {
+        // openOnChannel 在反射调用系统接口前走同一校验；这里直接测边界与越界值。
+        RfcommListeners.requireValidChannel(RfcommChannel.MIN)
+        RfcommListeners.requireValidChannel(RfcommChannel.MAX)
+        for (channel in listOf(Int.MIN_VALUE, -1, 0, RfcommChannel.MAX + 1, Int.MAX_VALUE)) {
+            assertFailsWith<IllegalArgumentException> { RfcommListeners.requireValidChannel(channel) }
+        }
     }
 }
