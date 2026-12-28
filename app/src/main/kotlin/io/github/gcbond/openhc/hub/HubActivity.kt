@@ -74,7 +74,8 @@ class HubActivity : Activity() {
             setPadding(dp(24), dp(28), dp(24), dp(24))
         }
 
-        // 标题行：入口页是 HC 图标，设置页是「‹ 首页」；右边是设置图标 + 深浅色切换。
+        // 标题行：入口页是方向盘图标（代表车机互联，不偏向三端中的任何一端），设置页是「‹ 首页」；
+        // 右边是深浅色切换 + 设置图标。
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -82,15 +83,11 @@ class HubActivity : Activity() {
         if (showingSettings) {
             head.addView(backToHomeChip())
         } else {
-            head.addView(TextView(this).apply {
-                text = "HC"
-                setTextColor(Brand.OnAccent)
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
+            head.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER
                 background = rounded(Brand.AccentStrong, dp(12).toFloat())
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            })
+                addView(LineIconView(this@HubActivity, Glyphs.Wheel, Brand.OnAccent, dp(24)))
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -150,7 +147,6 @@ class HubActivity : Activity() {
                     badgeColor = Brand.AccentStrong,
                     title = "HiCar",
                     desc = "华为 / 荣耀手机 · USB 数据线或无线连接",
-                    tag = "HiCar",
                 ) {
                     startActivity(Intent(this@HubActivity, io.github.gcbond.openhc.MainActivity::class.java))
                 })
@@ -160,7 +156,6 @@ class HubActivity : Activity() {
                     badgeColor = Brand.Positive,
                     title = "CarPlay",
                     desc = "iPhone · USB 数据线或无线连接",
-                    tag = "CarPlay",
                 ) {
                     startActivity(Intent(this@HubActivity, CarPlayMainActivity::class.java))
                 })
@@ -173,7 +168,6 @@ class HubActivity : Activity() {
                         badgeColor = Brand.Warn,
                         title = "CarLink",
                         desc = "安卓手机互联 · 只走无线（蓝牙 + Wi-Fi 直连）",
-                        tag = "CarLink",
                     ) {
                         startActivity(Intent().apply {
                             setClassName(
@@ -462,7 +456,6 @@ class HubActivity : Activity() {
         badgeColor: Int,
         title: String,
         desc: String,
-        tag: String,
         onClick: () -> Unit,
     ): View {
         val row = LinearLayout(this).apply {
@@ -502,18 +495,6 @@ class HubActivity : Activity() {
             setPadding(0, dp(4), 0, 0)
         })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-        row.addView(TextView(this).apply {
-            text = tag
-            setTextColor(Brand.Accent)
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = rounded(Brand.Input, dp(10).toFloat(), Brand.Border)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { leftMargin = dp(10) })
 
         return row
     }
