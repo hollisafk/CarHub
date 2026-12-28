@@ -4,8 +4,6 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
-import android.os.SystemClock
-import java.io.Closeable
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
@@ -66,16 +64,13 @@ class RfcommClient(
 
     private val writes = LinkedBlockingQueue<Any>()
 
-    @Volatile
-    private var lastWriteAt = 0L
-
     /** 开始：取设备、连接。只能调一次。 */
     override fun start() {
         synchronized(lock) {
             check(!started) { "start 只能调用一次" }
             started = true
         }
-        daemon(threadName) { run() }
+        RfcommIo.daemon(threadName) { run() }
     }
 
     /** 把 [bytes] 按顺序写到连接上；已关闭时丢掉，还没连上时排队等连上再写。 */
@@ -96,10 +91,10 @@ class RfcommClient(
             closed = true
             socket
         } ?: return
-        writes.add(CLOSE)
-        daemon("$threadName-close") {
-            sleepQuietly(FLUSH_LIMIT_MS)
-            closeQuietly(client)
+        writes.add(RfcommIo.CLOSE)
+        RfcommIo.daemon("$threadName-close") {
+            RfcommIo.sleepQuietly(RfcommIo.FLUSH_LIMIT_MS)
+            RfcommIo.closeQuietly(client)
         }
     }
 
@@ -109,7 +104,7 @@ class RfcommClient(
         val device = try {
             adapter.getRemoteDevice(remoteAddress)
         } catch (e: IllegalArgumentException) {
-            return failConnect("蓝牙地址不对：${describe(e)}")
+            return failConnect("蓝牙地址不对：${RfcommIo.describe(e)}")
         }
         try {
             adapter.cancelDiscovery()
@@ -122,9 +117,9 @@ class RfcommClient(
             if (!closed) socket = client
             !closed
         }
-        if (!keep) return closeQuietly(client)
-        daemon("$threadName-write") { writeLoop(client) }
-        if (isClosed()) return closeQuietly(client)
+        if (!keep) return RfcommIo.closeQuietly(client)
+        RfcommIo.daemon("$threadName-write") { writeLoop(client) }
+        if (isClosed()) return RfcommIo.closeQuietly(client)
         events.onConnected()
         readLoop(client)
     }
@@ -145,10 +140,10 @@ class RfcommClient(
             val client = try {
                 openByChannel(device)
             } catch (e: IOException) {
-                failConnect("建 socket 失败：${describe(e)}")
+                failConnect("建 socket 失败：${RfcommIo.describe(e)}")
                 return null
             } catch (e: SecurityException) {
-                failConnect("没有蓝牙权限：${describe(e)}")
+                failConnect("没有蓝牙权限：${RfcommIo.describe(e)}")
                 return null
             }
             if (client == null) {
@@ -159,34 +154,34 @@ class RfcommClient(
                 client.connect()
                 return Dialed(client)
             } catch (e: IOException) {
-                closeQuietly(client)
-                failConnect("按通道号 $channel 连不上手机：${describe(e)}")
+                RfcommIo.closeQuietly(client)
+                failConnect("按通道号 $channel 连不上手机：${RfcommIo.describe(e)}")
                 return null
             } catch (e: SecurityException) {
-                closeQuietly(client)
-                failConnect("没有蓝牙权限：${describe(e)}")
+                RfcommIo.closeQuietly(client)
+                failConnect("没有蓝牙权限：${RfcommIo.describe(e)}")
                 return null
             }
         }
         val sdpClient = try {
             openBySdp(device)
         } catch (e: IOException) {
-            failConnect("建 socket 失败：${describe(e)}")
+            failConnect("建 socket 失败：${RfcommIo.describe(e)}")
             return null
         } catch (e: SecurityException) {
-            failConnect("没有蓝牙权限（安卓 12 起要「附近的设备」权限）：${describe(e)}")
+            failConnect("没有蓝牙权限（安卓 12 起要「附近的设备」权限）：${RfcommIo.describe(e)}")
             return null
         }
         try {
             sdpClient.connect()
             return Dialed(sdpClient)
         } catch (e: IOException) {
-            closeQuietly(sdpClient)
-            failConnect("连接失败：${describe(e)}")
+            RfcommIo.closeQuietly(sdpClient)
+            failConnect("连接失败：${RfcommIo.describe(e)}")
             return null
         } catch (e: SecurityException) {
-            closeQuietly(sdpClient)
-            failConnect("没有蓝牙权限：${describe(e)}")
+            RfcommIo.closeQuietly(sdpClient)
+            failConnect("没有蓝牙权限：${RfcommIo.describe(e)}")
             return null
         }
     }
@@ -201,10 +196,10 @@ class RfcommClient(
             val method = BluetoothDevice::class.java.getMethod(METHOD_BY_CHANNEL, Int::class.javaPrimitiveType)
             (method.invoke(device, ch) as BluetoothSocket).also { note("按通道号 $ch 直连${linkText()}") }
         } catch (e: Exception) {
-            note("按通道号直连的系统接口用不了（${describe(e)}）")
+            note("按通道号直连的系统接口用不了（${RfcommIo.describe(e)}）")
             null
         } catch (e: SecurityException) {
-            note("按通道号直连被系统拦了（${describe(e)}）")
+            note("按通道号直连被系统拦了（${RfcommIo.describe(e)}）")
             null
         }
     }
@@ -225,43 +220,16 @@ class RfcommClient(
 
     private fun linkText() = if (secure) "（加密链路）" else ""
 
-    private fun readLoop(client: BluetoothSocket) {
-        val buffer = ByteArray(READ_BUFFER_BYTES)
-        try {
-            val input = client.inputStream
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) {
-                    if (!isClosed()) events.onClosed()
-                    return
-                }
-                if (n > 0 && !isClosed()) events.onData(buffer.copyOf(n))
-            }
-        } catch (e: IOException) {
-            if (isClosed()) return
-            if (e.message?.contains(PEER_CLOSED_TEXT) == true) events.onClosed() else events.onConnectionError("读失败：${describe(e)}")
-        }
-    }
+    private fun readLoop(client: BluetoothSocket) = RfcommIo.readLoop(
+        client,
+        isClosed = ::isClosed,
+        onData = { events.onData(it) },
+        onPeerClosed = { events.onClosed() },
+        onConnectionError = { events.onConnectionError(it) },
+    )
 
-    private fun writeLoop(client: BluetoothSocket) {
-        try {
-            val output = client.outputStream
-            while (true) {
-                val item = writes.take()
-                if (item === CLOSE) break
-                output.write(item as ByteArray)
-                output.flush()
-                lastWriteAt = SystemClock.elapsedRealtime()
-            }
-            val sinceWrite = SystemClock.elapsedRealtime() - lastWriteAt
-            if (lastWriteAt != 0L && sinceWrite < LINGER_MS) sleepQuietly(LINGER_MS - sinceWrite)
-        } catch (e: IOException) {
-            if (!isClosed()) events.onConnectionError("写失败：${describe(e)}")
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        closeQuietly(client)
-    }
+    private fun writeLoop(client: BluetoothSocket) =
+        RfcommIo.writeLoop(client, writes, isClosed = ::isClosed) { events.onConnectionError(it) }
 
     private fun failConnect(message: String) {
         if (!isClosed()) events.onConnectFailed(message)
@@ -274,37 +242,7 @@ class RfcommClient(
     private fun isClosed() = synchronized(lock) { closed }
 
     private companion object {
-        val CLOSE = Any()
-        const val FLUSH_LIMIT_MS = 1_500L
-        const val LINGER_MS = 200L
-        const val READ_BUFFER_BYTES = 4096
-        const val PEER_CLOSED_TEXT = "read return: -1"
-
         /** 按通道号直连的隐藏接口。安卓 4.4 起一直是这个名字；安卓 12 换成 createRfcommSocket(int)。 */
         const val METHOD_BY_CHANNEL = "createInsecureRfcommSocket"
-
-        fun daemon(name: String, body: () -> Unit) {
-            val t = Thread(body, name)
-            t.isDaemon = true
-            t.start()
-        }
-
-        fun sleepQuietly(millis: Long) {
-            try {
-                Thread.sleep(millis)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
-
-        fun closeQuietly(closeable: Closeable) {
-            try {
-                closeable.close()
-            } catch (e: IOException) {
-                // 关闭时的错误没有意义。
-            }
-        }
-
-        fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { "：$it" } ?: "")
     }
 }

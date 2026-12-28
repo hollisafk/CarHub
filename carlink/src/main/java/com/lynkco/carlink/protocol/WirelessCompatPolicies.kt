@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import com.lynkco.carlink.config.WirelessMode
+import io.github.gcbond.openhc.common.LinkLocalMac
 import java.io.File
 import java.net.Inet6Address
 import java.net.NetworkInterface
@@ -196,26 +197,14 @@ object P2pInterfaceBssid {
         }
     }
 
-    fun describeLinkLocal(interfaceName: String, linkLocal: List<ByteArray>): String = when {
-        linkLocal.isEmpty() -> "$interfaceName has no IPv6 link-local address"
-        linkLocal.mapNotNull(::decode).distinct().size > 1 ->
-            "$interfaceName has conflicting MAC-derived IPv6 link-local addresses"
-        else -> "$interfaceName has only opaque IPv6 link-local identifiers (no EUI-64 ff:fe)"
-    }
+    fun describeLinkLocal(interfaceName: String, linkLocal: List<ByteArray>): String =
+        LinkLocalMac.describeLinkLocal(interfaceName, linkLocal, opaqueSuffix = "", upperCase = false)
 
     fun fromAddresses(addresses: List<ByteArray>): String? =
-        addresses.mapNotNull(::decode).distinct().singleOrNull()
+        LinkLocalMac.fromAddresses(addresses, upperCase = false)
 
-    fun decode(address: ByteArray): String? {
-        if (address.size != 16) return null
-        val bytes = address.map { it.toInt() and 0xFF }
-        if (bytes[0] != 0xFE || bytes[1] != 0x80 || (2..7).any { bytes[it] != 0 }) return null
-        if (bytes[11] != 0xFF || bytes[12] != 0xFE) return null
-        val mac = listOf(bytes[8] xor 0x02, bytes[9], bytes[10], bytes[13], bytes[14], bytes[15])
-        if ((mac[0] and 1) != 0 || mac.all { it == 0 }) return null
-        if (mac == listOf(2, 0, 0, 0, 0, 0)) return null
-        return mac.joinToString(":") { String.format(Locale.ROOT, "%02x", it) }
-    }
+    fun decode(address: ByteArray): String? =
+        LinkLocalMac.decode(address, upperCase = false)
 }
 
 /**

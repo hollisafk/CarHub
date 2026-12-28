@@ -133,7 +133,7 @@ class IccoaBoundarySimulationTest {
     @Test
     fun audioFormatAutoRoutingAacVsPcm() {
         val logs = ArrayList<String>()
-        val player = IccoaAudioPlayer { logs += it }
+        val player = IccoaAudioPlayer(onLog = { logs += it })
 
         // ADTS AAC frame: 7 bytes header, syncword = 0xFFF, layer = 00, frameLen = 7
         val adtsAac = byteArrayOf(

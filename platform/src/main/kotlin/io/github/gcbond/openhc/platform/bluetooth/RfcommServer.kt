@@ -4,8 +4,6 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
-import android.os.SystemClock
-import java.io.Closeable
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
@@ -20,7 +18,7 @@ import java.util.concurrent.LinkedBlockingQueue
  * 线程：[start] 之后一个线程依次「开监听 → 读通道号（[RfcommChannel]）→ onListening → accept → onAccepted → 读」，
  * 回调都在这个线程上按顺序发生；写在另一个线程上排队按顺序做，[write] 不阻塞。
  *
- * 关闭：关监听只撤掉服务记录、不再接受连接，已接受的连接不受影响；关连接先把排着的写发完（最多等 [FLUSH_LIMIT_MS]），
+ * 关闭：关监听只撤掉服务记录、不再接受连接，已接受的连接不受影响；关连接先把排着的写发完（最多等 [RfcommIo.FLUSH_LIMIT_MS]），
  * 刚写过就再稍等一下让数据发出去，然后关掉。本机关掉的监听和连接不再回调。
  *
  * 安卓 12 起开监听要先拿到「附近的设备」权限（BLUETOOTH_CONNECT），没有时报 onListenFailed。
@@ -41,18 +39,15 @@ class RfcommServer(
     private var listenerClosed = false
     private var connectionClosed = false
 
-    /** 待写的数据（ByteArray）和关闭标记 [CLOSE]，写线程按顺序处理。 */
+    /** 待写的数据（ByteArray）和关闭标记 [RfcommIo.CLOSE]，写线程按顺序处理。 */
     private val writes = LinkedBlockingQueue<Any>()
-
-    @Volatile
-    private var lastWriteAt = 0L
 
     override fun start() {
         synchronized(lock) {
             check(!started) { "start 只能调用一次" }
             started = true
         }
-        daemon(threadName) { run() }
+        RfcommIo.daemon(threadName) { run() }
     }
 
     override fun write(bytes: ByteArray) {
@@ -67,7 +62,7 @@ class RfcommServer(
             server
         }
         // 关掉就撤掉了服务记录；正卡在 accept 上的线程随之出错退出，不再上报。
-        s?.let { closeQuietly(it) }
+        s?.let { RfcommIo.closeQuietly(it) }
     }
 
     override fun closeConnection() {
@@ -76,11 +71,11 @@ class RfcommServer(
             connectionClosed = true
             socket
         } ?: return // 还没接受连接：之后接受到的直接关掉。
-        writes.add(CLOSE)
+        writes.add(RfcommIo.CLOSE)
         // 对端不收、写被卡住时兜底：到时间直接关，卡住的写随之出错。
-        daemon("$threadName-close") {
-            sleepQuietly(FLUSH_LIMIT_MS)
-            closeQuietly(client)
+        RfcommIo.daemon("$threadName-close") {
+            RfcommIo.sleepQuietly(RfcommIo.FLUSH_LIMIT_MS)
+            RfcommIo.closeQuietly(client)
         }
     }
 
@@ -94,9 +89,9 @@ class RfcommServer(
         try {
             listenAndServe()
         } catch (e: Throwable) {
-            android.util.Log.e(TAG, "开监听线程出了意外：${describe(e)}", e)
+            android.util.Log.e(TAG, "开监听线程出了意外：${RfcommIo.describe(e)}", e)
             if (e is InterruptedException) Thread.currentThread().interrupt()
-            failListen("开监听失败：内部错误（${describe(e)}）")
+            failListen("开监听失败：内部错误（${RfcommIo.describe(e)}）")
         }
     }
 
@@ -139,7 +134,7 @@ class RfcommServer(
         // 防御：读不到通道号时 firstChannel 为 0，只有有效避让号才值得重开。
         if (avoid != null && RfcommChannel.isValid(avoid) && firstChannel == avoid && !isListenerClosed()) {
             android.util.Log.w(TAG, "自动分配到仍被存活控制连接占用的通道 $firstChannel（要求避开 $avoid），改固定通道重开")
-            closeQuietly(listener)
+            RfcommIo.closeQuietly(listener)
             val fixedChannel = RfcommListeners.nextChannelAvoiding(avoid)
             val fixed = RfcommListeners.openOnChannel(
                 adapter,
@@ -159,72 +154,41 @@ class RfcommServer(
             if (!listenerClosed) server = listener
             !listenerClosed
         }
-        if (!keep) return closeQuietly(listener)
+        if (!keep) return RfcommIo.closeQuietly(listener)
         val channel = RfcommChannel.read(listener)
         if (!isListenerClosed()) events.onListening(channel)
 
         val client = try {
             listener.accept()
         } catch (e: IOException) {
-            if (!isListenerClosed()) events.onListenFailed("等连接时出错：${describe(e)}")
+            if (!isListenerClosed()) events.onListenFailed("等连接时出错：${RfcommIo.describe(e)}")
             return
         }
         val accepted = synchronized(lock) {
             if (!connectionClosed) socket = client
             !connectionClosed
         }
-        if (!accepted) return closeQuietly(client)
+        if (!accepted) return RfcommIo.closeQuietly(client)
         val address = try {
             client.remoteDevice?.address
         } catch (e: RuntimeException) {
             null
         } ?: ""
-        daemon("$threadName-write") { writeLoop(client) }
+        RfcommIo.daemon("$threadName-write") { writeLoop(client) }
         if (!isConnectionClosed()) events.onAccepted(address)
         readLoop(client)
     }
 
-    private fun readLoop(client: BluetoothSocket) {
-        val buffer = ByteArray(READ_BUFFER_BYTES)
-        try {
-            val input = client.inputStream
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) {
-                    if (!isConnectionClosed()) events.onClosed()
-                    return
-                }
-                if (n > 0 && !isConnectionClosed()) events.onData(buffer.copyOf(n))
-            }
-        } catch (e: IOException) {
-            if (isConnectionClosed()) return
-            // 对端关闭时安卓的蓝牙 socket 不返回 -1，而是抛出带「read return: -1」的异常。
-            if (e.message?.contains(PEER_CLOSED_TEXT) == true) events.onClosed() else events.onConnectionError("读失败：${describe(e)}")
-        }
-    }
+    private fun readLoop(client: BluetoothSocket) = RfcommIo.readLoop(
+        client,
+        isClosed = ::isConnectionClosed,
+        onData = { events.onData(it) },
+        onPeerClosed = { events.onClosed() },
+        onConnectionError = { events.onConnectionError(it) },
+    )
 
-    // ---------------------------------------------------------------- 写线程
-
-    private fun writeLoop(client: BluetoothSocket) {
-        try {
-            val output = client.outputStream
-            while (true) {
-                val item = writes.take()
-                if (item === CLOSE) break
-                output.write(item as ByteArray)
-                output.flush()
-                lastWriteAt = SystemClock.elapsedRealtime()
-            }
-            // 关闭前刚写过：稍等一下，免得最后一帧还在系统缓冲里就随连接一起被丢掉。
-            val sinceWrite = SystemClock.elapsedRealtime() - lastWriteAt
-            if (lastWriteAt != 0L && sinceWrite < LINGER_MS) sleepQuietly(LINGER_MS - sinceWrite)
-        } catch (e: IOException) {
-            if (!isConnectionClosed()) events.onConnectionError("写失败：${describe(e)}")
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        closeQuietly(client)
-    }
+    private fun writeLoop(client: BluetoothSocket) =
+        RfcommIo.writeLoop(client, writes, isClosed = ::isConnectionClosed) { events.onConnectionError(it) }
 
     // ---------------------------------------------------------------- 工具
 
@@ -237,44 +201,6 @@ class RfcommServer(
     private fun isConnectionClosed() = synchronized(lock) { connectionClosed }
 
     private companion object {
-        /** 关闭标记。 */
-        val CLOSE = Any()
-
-        /** 关连接时等排着的写发完的上限。 */
-        const val FLUSH_LIMIT_MS = 1_500L
-
-        /** 刚写完就关时多等这么久。 */
-        const val LINGER_MS = 200L
-
-        /** RFCOMM 一帧通常不到 1 KB，读缓冲给足。 */
-        const val READ_BUFFER_BYTES = 4096
-
-        const val PEER_CLOSED_TEXT = "read return: -1"
-
         const val TAG = "OpenHC-Rfcomm"
-
-        fun daemon(name: String, body: () -> Unit) {
-            val t = Thread(body, name)
-            t.isDaemon = true
-            t.start()
-        }
-
-        fun sleepQuietly(millis: Long) {
-            try {
-                Thread.sleep(millis)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
-
-        fun closeQuietly(closeable: Closeable) {
-            try {
-                closeable.close()
-            } catch (e: IOException) {
-                // 关闭时的错误没有意义。
-            }
-        }
-
-        fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { "：$it" } ?: "")
     }
 }
