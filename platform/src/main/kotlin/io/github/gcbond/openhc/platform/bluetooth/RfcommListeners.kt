@@ -97,6 +97,9 @@ object RfcommListeners {
         cancelled: () -> Boolean = { false },
     ): Attempt {
         requireValidChannel(channel)
+        // ROM 裁掉了按通道号开监听的隐藏接口时，重试 10 轮也只会得到同样的「没有这个方法」，
+        // 和 probeChannels 的 missing 判断保持一致，直接返回，别白等 2.7 秒。
+        if (!hasChannelListenMethods()) return channelMethodsMissing()
         return openWithRetry(
             openers = listOf(
                 "按通道 $channel 不加密监听" to {
@@ -146,6 +149,7 @@ object RfcommListeners {
         cancelled: () -> Boolean = { false },
     ): Attempt {
         require(rounds >= 1) { "至少试一轮" }
+        require(intervalMillis >= 0) { "重试间隔不能为负：$intervalMillis" }
         var last: List<Attempt> = emptyList()
         var done = 0
         for (round in 1..rounds) {
@@ -198,10 +202,11 @@ object RfcommListeners {
             return "系统蓝牙服务没绑上（BluetoothAdapter.mService 为空）。" +
                 "请先在车机自带的「蓝牙音乐」里连一次手机把蓝牙唤醒，再回来重试。"
         }
-        val userText = when {
-            user == null -> "本进程用户 $mine（读不到前台用户号，装错用户这一项排除不了）"
-            user.exact -> "本进程用户 $mine，就是车机当前用户"
-            else -> "本进程用户 $mine（读不到前台用户号，装错用户这一项排除不了）"
+        // foregroundUser() 最差也会从 uid 反推本进程用户，所以只有 exact 与读不到前台用户号两种措辞。
+        val userText = if (user?.exact == true) {
+            "本进程用户 $mine，就是车机当前用户"
+        } else {
+            "本进程用户 $mine（读不到前台用户号，装错用户这一项排除不了）"
         }
         val tail = if (probe != null) "；$probe" else ""
         val detail = if (!probeDetail.isNullOrBlank()) "（$probeDetail）" else ""
@@ -365,7 +370,7 @@ object RfcommListeners {
      */
     @SuppressLint("MissingPermission")
     private fun probeChannels(adapter: BluetoothAdapter, method: String): ChannelProbe {
-        if (this.method(method, Int::class.javaPrimitiveType ?: return ChannelProbe(null, true, null)) == null) {
+        if (channelMethod(method) == null) {
             return ChannelProbe(null, missing = true, error = null)
         }
         var lastError: String? = null
@@ -398,9 +403,27 @@ object RfcommListeners {
 
     /** 反射调 `listenUsingRfcommOn(int)` / `listenUsingInsecureRfcommOn(int)`（都是隐藏接口）。 */
     private fun invokeListenOnChannel(adapter: BluetoothAdapter, name: String, channel: Int): BluetoothServerSocket? {
-        val method = method(name, Int::class.javaPrimitiveType ?: return null) ?: return null
+        val method = channelMethod(name) ?: return null
         return method.invoke(adapter, channel) as? BluetoothServerSocket
     }
+
+    /** 按通道号开监听的隐藏方法；ROM 裁掉时返回 null。 */
+    private fun channelMethod(name: String): Method? {
+        val primitiveInt = Int::class.javaPrimitiveType ?: return null
+        return method(name, primitiveInt)
+    }
+
+    /** 这台 ROM 是否提供「按通道号开监听」的隐藏接口。 */
+    internal fun hasChannelListenMethods(): Boolean =
+        channelMethod(NAME_INSECURE_ON_CHANNEL) != null || channelMethod(NAME_SECURE_ON_CHANNEL) != null
+
+    /** 隐藏接口被裁掉时的统一结果：归因为 ROM 缺方法，而不是协议栈拒绝。 */
+    internal fun channelMethodsMissing(): Attempt = Attempt(
+        how = "这台系统里没有「按通道号开监听」的隐藏接口（ROM 裁掉了）",
+        socket = null,
+        error = "系统里没有这个接口",
+        rounds = 0,
+    )
 
     /** 隐藏方法名：按通道号开不加密监听（不登记 SDP）。 */
     private const val NAME_INSECURE_ON_CHANNEL = "listenUsingInsecureRfcommOn"

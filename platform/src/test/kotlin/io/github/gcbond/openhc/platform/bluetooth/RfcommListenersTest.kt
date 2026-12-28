@@ -120,6 +120,40 @@ class RfcommListenersTest {
     }
 
     @Test
+    fun intervalMillisMustNotBeNegative() {
+        for (interval in listOf(Long.MIN_VALUE, -1L)) {
+            val failure = runCatching {
+                RfcommListeners.openWithRetry(
+                    openers = listOf("不加密监听" to { null }),
+                    rounds = 1,
+                    intervalMillis = interval,
+                    sleep = { },
+                )
+            }
+            assertTrue(failure.exceptionOrNull() is IllegalArgumentException, "间隔 $interval 应被拒绝")
+        }
+        // 0 是合法的：单轮或无需等待的重试不该被拦。
+        val ok = RfcommListeners.openWithRetry(
+            openers = listOf("不加密监听" to { null }),
+            rounds = 1,
+            intervalMillis = 0L,
+            sleep = { },
+        )
+        assertEquals(1, ok.rounds)
+    }
+
+    @Test
+    fun missingChannelMethodsReportMissingNotRefused() {
+        // ROM 裁掉隐藏接口时直接返回 rounds=0 的结果，不空转 10 轮，也不误报成协议栈拒绝。
+        val result = RfcommListeners.channelMethodsMissing()
+        assertNull(result.socket)
+        assertEquals(0, result.rounds)
+        assertTrue(result.how.contains("没有"))
+        assertTrue(result.how.contains("ROM 裁掉了"))
+        assertEquals("系统里没有这个接口", result.error)
+    }
+
+    @Test
     fun reflectionWrappedExceptionIsCaughtNotThrown() {
         // 回归：反射调隐藏接口时 Method.invoke 抛的是受检的 InvocationTargetException，
         // 以前只接 IOException / SecurityException / RuntimeException，它会一路穿到监听线程把应用带崩（闪退）。

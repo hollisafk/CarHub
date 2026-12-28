@@ -34,9 +34,7 @@ object RfcommChannel {
         val inner = field(outer.javaClass, "mSocket")?.get(outer)
         if (inner == null) null else field(inner.javaClass, "mPort")?.getInt(inner)
     } catch (e: Exception) {
-        null
-    } catch (e: RuntimeException) {
-        // 被非公开接口限制拦下、字段类型不对等。
+        // 被非公开接口限制拦下（SecurityException）、字段类型不对（IllegalAccessException）等，统一返回 null。
         null
     }
 
