@@ -99,16 +99,14 @@ class HubActivity : Activity() {
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
         })
-        titles.addView(TextView(this).apply {
-            text = if (showingSettings) {
-                "三个接收端共用的选项"
-            } else {
-                "HiCar + CarPlay + CarLink · 任选一个开始"
-            }
-            setTextColor(Brand.Sub)
-            textSize = 12f
-            setPadding(0, dp(3), 0, 0)
-        })
+        if (showingSettings) {
+            titles.addView(TextView(this).apply {
+                text = "三个接收端共用的选项"
+                setTextColor(Brand.Sub)
+                textSize = 12f
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
         head.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
