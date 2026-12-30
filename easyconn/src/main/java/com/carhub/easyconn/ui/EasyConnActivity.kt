@@ -52,6 +52,8 @@ import java.util.concurrent.atomic.AtomicReference
  * 参考真亿连车机端「无线连接」页与 HiCar 首页卡片风格，统一使用 CarHub 的 Brand/HubChrome/ThemePrefs：
  *  - 扫码连接：车机当 Wi-Fi Direct GO，二维码给手机扫；支持 2.4GHz（默认，兼容） / 5GHz 频段切换；
  *  - 热点连接：车机开 LocalOnlyHotspot / SoftAP，展示 SSID/密码/热点扫码二维码；也支持车机去连手机热点。
+ * 车机端亿连本身不依赖蓝牙，但小米 CarWith 需手机先连任意蓝牙设备（蓝牙耳机 / 音箱等均可），
+ * 再选「扫码连接」才会发起连接。
  * 投屏画面仍然盖满全屏（H.264 SurfaceView / JPEG ImageView），投屏中不切模式。
  */
 class EasyConnActivity : Activity() {
@@ -255,6 +257,18 @@ class EasyConnActivity : Activity() {
         seg.addView(tabHotspot, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4) })
         root.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(12)
+        })
+
+        // 小米 CarWith 的前置条件：手机侧要有蓝牙在线；车机端亿连本身不依赖蓝牙。
+        root.addView(TextView(this).apply {
+            text = "连接提示：小米 CarWith 需手机先连任意蓝牙设备（蓝牙耳机 / 音箱等均可），再选「扫码连接」；车机端亿连本身不依赖蓝牙。"
+            setTextColor(Brand.Sub)
+            textSize = HubChrome.Type.Caption
+            setLineSpacing(dp(2).toFloat(), 1f)
+            background = HubChrome.rounded(Brand.Card, dp(10).toFloat(), Brand.Border)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
         })
 
         contentHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -628,7 +642,7 @@ class EasyConnActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) })
         }
-        col.addView(stepRow("1", "打开手机 CarWith 或「亿连驾驶助手」"), LinearLayout.LayoutParams(
+        col.addView(stepRow("1", "手机先连任意蓝牙设备，打开 CarWith 或「亿连驾驶助手」"), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         col.addView(stepRow("2", "扫描左侧二维码（或让手机扫车机屏幕上的码）"))
         col.addView(stepRow("3", "手机自动连到车机 Wi-Fi 直连并开始投屏"))
