@@ -1,5 +1,21 @@
 # 更新记录
 
+## 1.0.3（3）
+
+新增第四个接收端「亿连（EasyConn / CarbitLink）」，由 1.0.1（2）升级，可直接覆盖安装。
+
+**新增亿连接收端（独立模块 `:easyconn`）**
+
+- 首页新增「亿连」入口卡片，与 HiCar / CarPlay / CarLink 并列；底部提示统一改为「各接收端只开一个：同时开会抢 USB 口、蓝牙和 Wi-Fi」。
+- 扫码连接：车机当 Wi-Fi Direct GO，支持 2.4GHz（默认，兼容 CarWith）/ 5GHz 切换、GO 保活、主动邀约、自动接受系统连接邀请弹窗；蓝牙 RFCOMM 握手取 P2P 信息。
+- 热点连接：车机开 LocalOnlyHotspot / SoftAP，或连手机热点；与 P2P GO 按射频互斥显式启停。
+- 会话服务 10930 / 10922 / 10921 / 10920，mDNS 公告 `_EasyConn._tcp`，H.264 / JPEG 投屏、音频与触控回传；界面沿用 `Brand` / `HubChrome` / `ThemePrefs` 与 ‹ 首页统一顶栏。
+
+**重构与修复**
+
+- 抽取 `BaseForegroundService`、`common/LinkLocalMac`、`platform/bluetooth/RfcommIo` 公共逻辑，补 `HexTest`；以首页为基准统一三端主题切换、设置按钮与文字展示。
+- CarLink 自建 P2P 组固定 2.4GHz ch6 社交信道并启用持久组，避免手机扫不到 5G GO 或空组约 10s 被框架拆掉；清掉已平移到亿连模块的未接入 P2P 代码与调试残留。
+
 ## 1.0.1（2）
 
 面向安卓 5.1 老车机（ECARX SX11M）与 CarWith 4.x / OPPO Car+ / vivo 的兼容性修复；构建号由 1 升至 2，可在 1.0.0 基础上直接覆盖安装，不清除配对数据。
