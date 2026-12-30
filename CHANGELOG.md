@@ -6,7 +6,7 @@
 
 **新增亿连接收端（独立模块 `:easyconn`）**
 
-- 首页新增「亿连」入口卡片，与 HiCar / CarPlay / CarLink 并列；底部提示统一改为「各接收端只开一个：同时开会抢 USB 口、蓝牙和 Wi-Fi」。
+- 首页新增「亿连」入口卡片，与 HiCar / CarPlay / CarLink 并列；卡片限为单列宽并统一最小高度，末行不满也不会拉成长条；底部提示统一改为「各接收端只开一个：同时开会抢 USB 口、蓝牙和 Wi-Fi」。
 - 扫码连接：车机当 Wi-Fi Direct GO，支持 2.4GHz（默认，兼容 CarWith）/ 5GHz 切换、GO 保活、主动邀约、自动接受系统连接邀请弹窗；蓝牙 RFCOMM 握手取 P2P 信息。
 - 热点连接：车机开 LocalOnlyHotspot / SoftAP，或连手机热点；与 P2P GO 按射频互斥显式启停。
 - 会话服务 10930 / 10922 / 10921 / 10920，mDNS 公告 `_EasyConn._tcp`，H.264 / JPEG 投屏、音频与触控回传；界面沿用 `Brand` / `HubChrome` / `ThemePrefs` 与 ‹ 首页统一顶栏。

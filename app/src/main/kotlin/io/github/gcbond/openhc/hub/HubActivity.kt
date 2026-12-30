@@ -189,7 +189,7 @@ class HubActivity : Activity() {
                         badge = "E",
                         badgeColor = Brand.AccentStrong,
                         title = "亿连",
-                        desc = "小米 CarWith / 亿连助手 · 扫码 / 热点 / Wi-Fi 直连 2.4G·5G",
+                        desc = "小米 CarWith / 亿连助手 · 扫码 / 热点 / Wi-Fi 直连",
                     ) {
                         startActivity(Intent().apply {
                             setClassName(
@@ -359,6 +359,10 @@ class HubActivity : Activity() {
         private fun rowCardWidth(width: Int, count: Int): Int =
             (width - gap * (count - 1)) / count
 
+        /** 单卡宽度不超过一列宽：末行不满时保持与上面同宽，不拉成整行长条。 */
+        private fun cardWidth(width: Int, count: Int, columns: Int): Int =
+            minOf(rowCardWidth(width, count), rowCardWidth(width, columns))
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val columns = columnsFor(width)
@@ -366,7 +370,7 @@ class HubActivity : Activity() {
             var totalHeight = 0
             while (index < childCount) {
                 val count = minOf(columns, childCount - index)
-                val cardWidth = rowCardWidth(width, count)
+                val cardWidth = cardWidth(width, count, columns)
                 var rowHeight = 0
                 for (j in index until index + count) {
                     val child = getChildAt(j)
@@ -391,7 +395,7 @@ class HubActivity : Activity() {
             var y = 0
             while (index < childCount) {
                 val count = minOf(columns, childCount - index)
-                val cardWidth = rowCardWidth(width, count)
+                val cardWidth = cardWidth(width, count, columns)
                 var rowHeight = 0
                 var x = 0
                 for (j in index until index + count) {
@@ -419,6 +423,7 @@ class HubActivity : Activity() {
             background = rounded(Brand.Card, dp(16).toFloat(), Brand.Border)
             isClickable = true
             isFocusable = true
+            minimumHeight = dp(96)
             setPadding(dp(16), dp(16), dp(16), dp(16))
             setOnClickListener { onClick() }
         }
@@ -447,6 +452,8 @@ class HubActivity : Activity() {
             text = desc
             setTextColor(Brand.Sub)
             textSize = HubChrome.Type.Caption
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(4), 0, 0)
         })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
