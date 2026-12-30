@@ -41,3 +41,13 @@ captures/
 
 # 本地并行开发用的 worktree（main 分支在这里检出一份）
 .worktrees/
+
+# 本地逆向/调试产物：含解包出的配对凭据与第三方 APK，绝不进公开仓库
+*.idsig
+*.py
+apk_unzip/
+diplay-x/
+miauto_pull/
+dump/
+refs/
+docs/refs/

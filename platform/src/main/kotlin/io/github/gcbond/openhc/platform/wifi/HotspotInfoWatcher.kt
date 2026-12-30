@@ -63,9 +63,7 @@ internal class HotspotInfoWatcher(
             callbackClass = type
             registered = true
             log("热点信息回调已挂上：系统会回报热点实际的频率和 BSSID")
-        } catch (e: ReflectiveOperationException) {
-            giveUp(e)
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             giveUp(e)
         } catch (e: LinkageError) {
             giveUp(e)
@@ -80,10 +78,8 @@ internal class HotspotInfoWatcher(
         registered = false
         try {
             WifiManager::class.java.getMethod(UNREGISTER, type).invoke(wifi, held)
-        } catch (e: ReflectiveOperationException) {
+        } catch (e: Exception) {
             // 摘不掉也无妨：进程退出时系统会清掉。
-        } catch (e: RuntimeException) {
-            // 同上。
         }
     }
 
@@ -123,17 +119,13 @@ internal class HotspotInfoWatcher(
 
     private fun frequencyOf(info: Any?): Int = try {
         (info?.javaClass?.getMethod("getFrequency")?.invoke(info) as? Int) ?: 0
-    } catch (e: ReflectiveOperationException) {
-        0
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         0
     }
 
     private fun bssidOf(info: Any?): String? = try {
         info?.javaClass?.getMethod("getBssid")?.invoke(info)?.toString()
-    } catch (e: ReflectiveOperationException) {
-        null
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         null
     }
 

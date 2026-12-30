@@ -96,13 +96,17 @@ object RelayDiscovery {
     /** 探测单个 IP 是否为有效接收设备。 */
     fun probe(ip: String, timeoutMs: Int = 250): ReceiverInfo? {
         return try {
-            Socket().use { s ->
+            // 不用 Socket.use：Socket 从 API 19 才实现 Closeable，API 16～18 上会 ClassCastException。
+            val s = Socket()
+            try {
                 s.connect(InetSocketAddress(ip, PORT), timeoutMs)
                 s.soTimeout = timeoutMs
                 val out = DataOutputStream(s.getOutputStream())
                 out.writeByte(CMD_PING)
                 out.flush()
                 readInfo(DataInputStream(s.getInputStream()), ip)
+            } finally {
+                try { s.close() } catch (_: Exception) {}
             }
         } catch (_: Exception) {
             null
@@ -112,7 +116,8 @@ object RelayDiscovery {
     /** 通知指定接收设备连到我（中转）的 IP。 */
     fun requestConnect(receiverIp: String, relayIp: String, timeoutMs: Int = 400): Boolean {
         return try {
-            Socket().use { s ->
+            val s = Socket()
+            try {
                 s.connect(InetSocketAddress(receiverIp, PORT), timeoutMs)
                 s.soTimeout = timeoutMs
                 val out = DataOutputStream(s.getOutputStream())
@@ -120,6 +125,8 @@ object RelayDiscovery {
                 out.writeUTF(relayIp)
                 out.flush()
                 true
+            } finally {
+                try { s.close() } catch (_: Exception) {}
             }
         } catch (_: Exception) {
             false

@@ -1,5 +1,6 @@
 package io.github.gcbond.openhc.wireless
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -118,6 +119,7 @@ object WifiProjectionGuard {
                 if (intent?.action != WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) return
                 val count = try {
                     @Suppress("DEPRECATION")
+                    @SuppressLint("MissingPermission") // 只统计热点数；下方 catch (RuntimeException) 兜底 SecurityException
                     (context?.applicationContext?.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
                         ?.scanResults?.size
                 } catch (e: RuntimeException) {

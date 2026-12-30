@@ -206,7 +206,8 @@ class MainActivity : Activity() {
             }
             insets
         }
-        root.requestApplyInsets()
+        // View.requestApplyInsets 是 API 20 才有；用 ViewCompat 在 API 16～19 退化成 requestFitSystemWindows。
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
         applyBarAppearance()
     }
 
@@ -284,7 +285,7 @@ class MainActivity : Activity() {
         // 换页时重新算一次安全区内边距（首页/设置页要让出系统栏，投屏页铺满）。
         if (insetsScreen != screen) {
             insetsScreen = screen
-            root.requestApplyInsets()
+            androidx.core.view.ViewCompat.requestApplyInsets(root)
         }
 
         when (screen) {

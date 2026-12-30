@@ -1,5 +1,6 @@
 package io.github.gcbond.openhc.hub
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -31,7 +32,7 @@ import com.shilapi.diplay.lite.MainActivity as CarPlayMainActivity
  * - CarLink（LynkcoCarLink）：安卓手机互联，只走无线（BLE + Wi-Fi P2P），API 22 起显示。
  *
  * 界面全部用代码画，不引 XML/Compose：minSdk 16，安卓 4.1 的老车机也要能跑。
- * 配色走 [Brand]，深/浅由 [ThemePrefs] 统一决定 —— 三端共用这一份偏好。
+ * 配色走 [Brand]，深/浅由 [ThemePrefs] 统一决定 —— 各端共用这一份偏好。
  */
 class HubActivity : Activity() {
 
@@ -56,7 +57,8 @@ class HubActivity : Activity() {
         if (renderedDark != ThemePrefs.dark) render()
     }
 
-    @Deprecated("Deprecated in Java")
+    @Deprecated("安卓 4.x 上没有 OnBackPressedDispatcher")
+    @SuppressLint("GestureBackNavigation")
     override fun onBackPressed() {
         // 设置页按返回键先回入口页，别直接退出应用。
         if (showingSettings) {
@@ -76,7 +78,7 @@ class HubActivity : Activity() {
             setPadding(dp(24), dp(28), dp(24), dp(24))
         }
 
-        // 标题行：入口页是方向盘图标（代表车机互联，不偏向三端中的任何一端），设置页是「‹ 首页」；
+        // 标题行：入口页是方向盘图标（代表车机互联，不偏向任何一端），设置页是「‹ 首页」；
         // 右边是深浅色切换 + 设置图标。
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -106,7 +108,7 @@ class HubActivity : Activity() {
         })
         if (showingSettings) {
             titles.addView(TextView(this).apply {
-                text = "三个接收端共用的选项"
+                text = "各接收端共用的选项"
                 setTextColor(Brand.Sub)
                 textSize = HubChrome.Type.Caption
                 setPadding(0, dp(3), 0, 0)
@@ -221,7 +223,7 @@ class HubActivity : Activity() {
     }
 
     /**
-     * 公共设置：三端共用一份的开关放这里，不再各在各的设置页里重复一份。
+     * 公共设置：各端共用一份的开关放这里，不再各在各的设置页里重复一份。
      * 现在只有「外置蓝牙」——同一颗 USB 蓝牙接收器，HiCar / CarPlay / CarLink 侧共用同一个判断。
      */
     private fun publicSettingsCard(): View {
@@ -250,9 +252,9 @@ class HubActivity : Activity() {
         })
         texts.addView(TextView(this).apply {
             text = if (BluetoothPrefs.external(this@HubActivity)) {
-                "当前：外置 USB 蓝牙接收器（三端共用）"
+                "当前：外置 USB 蓝牙接收器（各端共用）"
             } else {
-                "当前：车机自带蓝牙（三端共用）"
+                "当前：车机自带蓝牙（各端共用）"
             }
             setTextColor(Brand.Sub)
             textSize = HubChrome.Type.Caption
@@ -292,7 +294,7 @@ class HubActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         })
         card.addView(TextView(this).apply {
-            text = "由 OpenHC（HiCar）、DiPlay Lite（CarPlay）与 LynkcoCarLink（CarLink）合并衍生，仅供学习与研究使用。"
+            text = "由 OpenHC（HiCar）、DiPlay Lite（CarPlay）、LynkcoCarLink（CarLink）合并衍生，并内置自研亿连（EasyConn），仅供学习与研究使用。"
             setTextColor(Brand.Sub)
             textSize = HubChrome.Type.Caption
             setPadding(0, dp(8), 0, 0)

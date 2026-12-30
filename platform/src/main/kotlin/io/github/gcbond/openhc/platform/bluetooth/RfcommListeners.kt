@@ -59,6 +59,7 @@ object RfcommListeners {
             // 不加密、不要求认证：手机不用先配对就能连（AOSP 的 OPP 也用这个）。
             "不加密监听" to {
                 @Suppress("DEPRECATION")
+                @SuppressLint("MissingPermission") // 宿主已申请蓝牙权限；openWithRetry 兜底 SecurityException
                 adapter.listenUsingInsecureRfcommWithServiceRecord(serviceName, uuid)
             },
             // 只加密、不要求认证：手机不用先配对就能连，行为和不加密最接近，排在第二。
@@ -68,6 +69,7 @@ object RfcommListeners {
             // 要求认证 + 加密：手机上可能会弹配对确认，只在前面都不成时才用。
             "加密+认证监听" to {
                 @Suppress("DEPRECATION")
+                @SuppressLint("MissingPermission") // 宿主已申请蓝牙权限；openWithRetry 兜底 SecurityException
                 adapter.listenUsingRfcommWithServiceRecord(serviceName, uuid)
             },
         ),
@@ -287,6 +289,7 @@ object RfcommListeners {
         val attempts = listOf(
             attempt("不加密监听（默认用这个）") {
                 @Suppress("DEPRECATION")
+                @SuppressLint("MissingPermission") // 宿主已申请蓝牙权限；openWithRetry 兜底 SecurityException
                 adapter.listenUsingInsecureRfcommWithServiceRecord(TEST_SERVICE_NAME, uuid)
             },
             attempt("只加密监听") {
@@ -294,6 +297,7 @@ object RfcommListeners {
             },
             attempt("加密+认证监听") {
                 @Suppress("DEPRECATION")
+                @SuppressLint("MissingPermission") // 宿主已申请蓝牙权限；openWithRetry 兜底 SecurityException
                 adapter.listenUsingRfcommWithServiceRecord(TEST_SERVICE_NAME, uuid)
             },
         )

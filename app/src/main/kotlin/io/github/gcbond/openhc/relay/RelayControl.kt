@@ -167,7 +167,9 @@ class RelayControlClient(
     private fun loop() {
         while (running) {
             try {
-                Socket(host, RelayControlConst.PORT).use { s ->
+                // 不用 Socket.use：Socket 从 API 19 才实现 Closeable，API 16～18 上会 ClassCastException。
+                val s = Socket(host, RelayControlConst.PORT)
+                try {
                     val o = s.getOutputStream()
                     out = o
                     val input = DataInputStream(s.getInputStream().buffered())
@@ -186,6 +188,8 @@ class RelayControlClient(
                         }
                         Thread.sleep(1000)
                     }
+                } finally {
+                    try { s.close() } catch (_: Exception) {}
                 }
             } catch (e: Exception) {
                 if (running) log("控制通道异常，2 秒后重连：${e.message}")

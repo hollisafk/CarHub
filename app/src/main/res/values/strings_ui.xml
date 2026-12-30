@@ -24,11 +24,9 @@
     <string name="home_scan_switch_to_hotspot">切换回车机开热点</string>
     <string name="home_scan_hotspot_note">鸿蒙 2.0 的手机（HiCar 13 / 14）只能用直连模式，连不上就点右上角切过去。</string>
     <string name="home_scan_direct_note">鸿蒙 2.0 的手机用这个模式；鸿蒙 NEXT / 4.x 的手机两种都能用，连不上就切回热点。</string>
-    <string name="home_pin_description">连接码 %1$s</string>
     <string name="home_mode">当前模式：%1$s</string>
     <string name="home_mode_both">无线 + 有线</string>
     <string name="home_mode_wired_only">只用数据线</string>
-    <string name="home_mode_connect_on_bt">自动连接手机</string>
     <string name="home_mode_auto_client">自动连接：车机客户端模式</string>
     <string name="home_mode_auto_beacon">自动连接：BLE 广播</string>
     <string name="home_mode_auto_auto">自动连接：自动</string>
@@ -36,14 +34,7 @@
     <!-- 设置页：分组名与分段选择里的短选项 -->
     <string name="settings_group_picture">画面</string>
     <string name="settings_group_connection">连接方式</string>
-    <string name="settings_group_audio_debug">声音调试</string>
     <string name="settings_choice_auto">自动</string>
-    <string name="settings_audio_codec_pcm_short">PCM</string>
-    <string name="settings_audio_codec_aac_short">AAC</string>
-    <string name="settings_audio_transport_tcp_short">TCP</string>
-    <string name="settings_audio_transport_udp_short">UDP</string>
-    <string name="settings_mic_profile_pcm_short">声明 PCM</string>
-    <string name="settings_mic_profile_none_short">不声明</string>
     <string name="settings_clarity_standard_short">标准</string>
     <string name="settings_clarity_high_short">高</string>
     <string name="settings_clarity_highest_short">最高</string>
@@ -70,13 +61,6 @@
     <string name="settings_bluetooth_test">蓝牙自检</string>
     <string name="settings_bluetooth_test_running">正在检查车机蓝牙…</string>
     <string name="settings_bluetooth_test_summary">无线连接一开始就失败时，先点这个看车机给不给开蓝牙监听</string>
-    <string name="log_title">连接日志</string>
-    <string name="log_hint">下面是应用自己记的连接过程（不记画面和密钥）。可以用「分享」直接发出去，或「导出到文件夹」存到车机上。</string>
-    <string name="log_refresh">刷新</string>
-    <string name="log_clear">清空</string>
-    <string name="log_cleared">日志已清空</string>
-    <string name="log_copy">复制</string>
-    <string name="log_copied">已复制到剪贴板</string>
     <string name="log_share">分享</string>
     <string name="log_share_failed">没有可用来分享的应用</string>
     <string name="log_share_subject">OpenHC 连接日志</string>

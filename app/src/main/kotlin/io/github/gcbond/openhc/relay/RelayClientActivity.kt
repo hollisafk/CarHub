@@ -1,5 +1,6 @@
 package io.github.gcbond.openhc.relay
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -269,7 +270,9 @@ class RelayClientActivity : Activity() {
         players.clear()
     }
 
+    @Deprecated("安卓 4.x 上没有 OnBackPressedDispatcher")
     @Suppress("DEPRECATION")
+    @SuppressLint("GestureBackNavigation")
     override fun onBackPressed() {
         // 画面中 → 显示控制层（不退出）；控制层/等待中 → 停止并回到接收等待页。
         if (showingFrame) { userWantsControl = true; showControl() } else stopAndExit()

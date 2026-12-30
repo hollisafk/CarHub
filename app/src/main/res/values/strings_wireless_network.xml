@@ -21,7 +21,6 @@
 
     <!-- 车机自带热点（安卓 4.x～7.x 上反射开热点成功率低，用车主自己开的热点最稳） -->
     <string name="settings_car_hotspot">用「车机自带热点」（默认关）</string>
-    <string name="settings_car_hotspot_hint">先在车机设置里打开车机自带的热点，再把热点名和密码填在下面。开着这一项时，OpenHC 不再自己开热点（也就不会把车机 WiFi 挤断）。适合自己开热点老失败的车型。</string>
     <string name="settings_car_hotspot_name">热点名称</string>
     <string name="settings_car_hotspot_password">热点密码</string>
     <string name="settings_car_hotspot_5g">热点开在 5 GHz（默认开；关掉按 2.4 GHz 报给手机）</string>
@@ -44,10 +43,4 @@
     <string name="wireless_end_step_join_direct">手机没能加入车机的 WiFi 直连组（%1$s）。可以重新开始再试一次；总是不行就在设置里把「无线方式」改回「车机开热点」。</string>
 
     <!-- 退出后恢复车机 WiFi：应用打不开 WiFi 时的提示 -->
-    <string name="wireless_restore_title">车机 WiFi 还关着</string>
-    <string name="wireless_restore_text">刚才开热点时车机 WiFi 断开了。热点已经关掉，但 WiFi 没有自己恢复，这个系统版本又不允许应用直接打开 WiFi。请点下面的按钮去打开；打不开的话，在车机设置里手动打开。</string>
-    <string name="wireless_restore_open_panel">打开 WiFi</string>
-    <string name="wireless_restore_open_settings">WiFi 设置</string>
-    <string name="wireless_restore_dismiss">知道了</string>
-    <string name="wireless_restore_unavailable">这台车机打不开系统的 WiFi 页面，请在车机设置里手动打开 WiFi。</string>
 </resources>

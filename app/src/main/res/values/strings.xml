@@ -5,14 +5,10 @@
     <string name="home_version">版本 %1$s</string>
 
     <!-- 操作 -->
-    <string name="action_start">开始</string>
     <string name="action_stop">停止</string>
     <string name="action_settings">设置</string>
     <string name="action_back">返回</string>
     <!-- 设置项标题旁的「?」：点开看说明（读屏用） -->
-    <string name="row_help">说明</string>
-    <string name="row_help_shown">已展开</string>
-    <string name="row_help_hidden">已收起</string>
     <string name="action_show_projection">回到投屏画面</string>
     <string name="action_retry_now">立即重试</string>
     <string name="action_connect_plugged">连接插着的手机</string>
@@ -114,11 +110,8 @@
 
     <!-- 设置 -->
     <string name="settings_title">设置</string>
-    <string name="theme_light">浅色</string>
-    <string name="theme_dark">深色</string>
     <string name="settings_apply_hint">大部分改动下次连接时生效</string>
     <string name="settings_fps">画面流畅度（帧率）</string>
-    <string name="settings_fps_auto">自动：按屏幕刷新率（%1$d fps）</string>
     <string name="settings_fps_fixed">%1$d 帧</string>
     <string name="settings_fps_hint">帧率高于屏幕刷新率时，画面会隔几秒跳一下。车机解码器跟不上时，画面会越来越不跟手，降到 30 帧通常就顺了。</string>
     <string name="settings_fps_software_hint">软件解码已开：声明帧率最高 30 帧。</string>
@@ -132,7 +125,6 @@
     <string name="settings_bt_read_verify">请对照车机「设置 → 关于本机 / 状态信息」里的蓝牙地址，点下面正确的那一个（读到的值不一定对）。</string>
     <string name="settings_bt_candidate_unusable">%1$s（来自%2$s，不可用）</string>
     <string name="settings_bt_candidate">%1$s（来自%2$s）</string>
-    <string name="settings_bt_candidate_selected">✓ %1$s（来自%2$s）</string>
     <string name="settings_bt_read_not_found">没读到。你的车机把地址放在了本应用读不到的地方，请手动填写（可在车机上执行 adb shell getprop | grep -i bt 查找）。</string>
     <string name="settings_bt_hint">手填了有效地址时优先用手填的，清空就改用车机系统里读到的。地址变了，手机会把车机当成另一台车，需要重新输入连接码配对。</string>
 

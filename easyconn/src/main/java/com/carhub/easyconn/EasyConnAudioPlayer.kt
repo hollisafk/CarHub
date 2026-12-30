@@ -81,7 +81,14 @@ class EasyConnAudioPlayer(private val log: (String) -> Unit) {
                     val len = minOf(bytesPer10ms, frame.size - off)
                     var done = 0
                     while (done < len && running.get()) {
-                        val n = t.write(frame, off + done, len - done, AudioTrack.WRITE_BLOCKING)
+                        // 四参 write（WRITE_BLOCKING）是 API 23 才有的，安卓 5.1 及以前走三参重载，
+                        // 否则 NoSuchMethodError 会被外层 catch 吞掉，表现为连上却一直没声音。
+                        val n = if (Build.VERSION.SDK_INT >= 23) {
+                            t.write(frame, off + done, len - done, AudioTrack.WRITE_BLOCKING)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            t.write(frame, off + done, len - done)
+                        }
                         if (n <= 0) break
                         done += n
                     }

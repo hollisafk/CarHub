@@ -4,16 +4,11 @@
     <string name="wireless_tagline">手机扫车机屏幕上的二维码，先经蓝牙配对，再改走 WiFi 投屏，不用插线。车机要打开蓝牙。</string>
     <string name="wireless_tagline_external">手机扫车机屏幕上的二维码，先经蓝牙配对，再改走 WiFi 投屏，不用插线。蓝牙走 USB 接收器，不用车机自带蓝牙。</string>
 
-    <string name="wireless_action_start">开始无线连接</string>
     <string name="wireless_action_grant">授权</string>
     <string name="wireless_action_app_settings">去系统设置</string>
     <string name="wireless_action_enable_bt">打开蓝牙</string>
     <string name="wireless_action_fill_bt">去填写蓝牙地址</string>
 
-    <string name="wireless_qr_description">无线连接二维码</string>
-    <string name="wireless_address_used_manual">本次使用的车机蓝牙地址（手填）：%1$s</string>
-    <string name="wireless_address_used_system">本次使用的车机蓝牙地址（系统读到）：%1$s</string>
-    <string name="wireless_address_check_hint">手机长时间停在「连接中」最后失败、而本页毫无反应时，多半是这个地址不对：请在设置里对照「关于本机」核对后手填保存。</string>
     <string name="wireless_warning_manual_address">注意：系统里读不到车机蓝牙地址，用的是设置里手填的，而它看起来像是编出来的地址。手机要按二维码里的地址直接连车机蓝牙，不是车机真实地址时，扫码后不会有任何反应。请在车机「设置 → 关于 → 状态信息」里查到蓝牙地址后填进去。</string>
 
     <!-- 阶段 -->

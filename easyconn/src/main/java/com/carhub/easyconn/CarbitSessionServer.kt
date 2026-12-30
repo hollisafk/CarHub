@@ -1251,12 +1251,18 @@ private val REVERSE_PORTS = intArrayOf(10922)
     }
 
     /** 取与手机同网段的本地地址（P2P 时是 192.168.49.1，LAN 时是 192.168.1.x） */
-    private fun localIpToward(peer: String): String = runCatching {
-        java.net.DatagramSocket().use { ds ->
+    private fun localIpToward(peer: String): String {
+        // DatagramSocket 到 API 19 才实现 Closeable，不能用 .use，否则安卓 4.1～4.4 会 NoSuchMethodError。
+        val ds = java.net.DatagramSocket()
+        return try {
             ds.connect(java.net.InetAddress.getByName(peer), 1)
             ds.localAddress?.hostAddress ?: "192.168.49.1"
+        } catch (_: Exception) {
+            "192.168.49.1"
+        } finally {
+            ds.close()
         }
-    }.getOrDefault("192.168.49.1")
+    }
 
     private fun readReverseLink(phoneIp: String, port: Int, s: Socket) {
         onLog("[Carbit] 反向链路生效 → $phoneIp:$port")
