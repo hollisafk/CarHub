@@ -182,6 +182,22 @@ class HubActivity : Activity() {
                             )
                         })
                     })
+
+                    // 亿连（EasyConn / CarbitLink）独立入口：与 CarLink 并列，不再塞在 CarLink 里。
+                    // 小米 CarWith / 亿连助手扫码 → 车机 Wi-Fi Direct GO → 10930/10922/10921/10920 会话。
+                    addView(entry(
+                        badge = "E",
+                        badgeColor = Brand.AccentStrong,
+                        title = "亿连",
+                        desc = "小米 CarWith / 亿连助手 · 扫码 / 热点 / Wi-Fi 直连 2.4G·5G",
+                    ) {
+                        startActivity(Intent().apply {
+                            setClassName(
+                                this@HubActivity,
+                                "com.carhub.easyconn.ui.EasyConnActivity",
+                            )
+                        })
+                    })
                 }
             }
             root.addView(entries, LinearLayout.LayoutParams(
@@ -189,7 +205,7 @@ class HubActivity : Activity() {
             ))
 
             root.addView(TextView(this).apply {
-                text = "三个接收端只开一个：同时开会抢 USB 口、蓝牙和热点。进去以后顶栏「‹ 首页」随时回来。"
+                text = "各接收端只开一个：同时开会抢 USB 口、蓝牙和 Wi-Fi。进去以后顶栏「‹ 首页」随时回来。"
                 setTextColor(Brand.Sub)
                 textSize = HubChrome.Type.Caption
                 setPadding(0, dp(12), 0, 0)

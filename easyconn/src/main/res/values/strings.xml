@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="p2p_accept_service_desc">自动接受亿连扫码连接时的系统「连接邀请」确认框</string>
+</resources>

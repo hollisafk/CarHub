@@ -772,7 +772,7 @@ class Wifi24gTransport(
                     applyP2pGroup(existing)
                 } else {
                     onLog("Wi-Fi P2P no existing owned group (existing=${existing != null}) -> createGroup")
-                    mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
+                    val listener = object : WifiP2pManager.ActionListener {
                         override fun onSuccess() {
                             onLog("Wi-Fi P2P createGroup() success, querying group info…")
                             pollGroupInfo(mgr, ch, attempt = 0)
@@ -794,7 +794,30 @@ class Wifi24gTransport(
                                 }
                             }
                         }
-                    })
+                    }
+                    // 固定 2.4GHz ch6 社交信道（手机 P2P 扫描不扫 5G 的 GO）+ 持久组（避免空组约 10s 被拆）
+                    val cfg = if (Build.VERSION.SDK_INT >= 29) runCatching {
+                        val suffix = (android.os.Build.MODEL ?: "Car")
+                            .replace(Regex("[^A-Za-z0-9_-]"), "")
+                            .take(18).ifBlank { "Car" }
+                        android.net.wifi.p2p.WifiP2pConfig.Builder()
+                            .setNetworkName("DIRECT-Ck-$suffix")
+                            .setPassphrase("carhub" + Integer.toHexString((android.os.Build.MODEL ?: "c").hashCode()))
+                            .setGroupOperatingFrequency(2437)
+                            .enablePersistentMode(true)
+                            .build()
+                    }.onFailure { onLog("WARN build WifiP2pConfig failed: ${it.javaClass.simpleName}: ${it.message}") }.getOrNull() else null
+                    if (cfg != null) {
+                        onLog("Wi-Fi P2P createGroup(config): band=2.4G freq=2437 persistent=true")
+                        try {
+                            mgr.createGroup(ch, cfg, listener)
+                        } catch (t: Throwable) {
+                            onLog("createGroup(config) threw ${t.javaClass.simpleName} -> fallback plain createGroup")
+                            mgr.createGroup(ch, listener)
+                        }
+                    } else {
+                        mgr.createGroup(ch, listener)
+                    }
                 }
             }
         } catch (t: Throwable) {

@@ -45,6 +45,10 @@ include(":diplay-shared")
 // 第三套接收端：领克/吉利 CarLink（只做无线：BLE + Wi-Fi P2P 投屏，音频与触控回传）。
 include(":carlink")
 
+// 第四套接收端：亿连（EasyConn / CarbitLink），与 CarLink 并列、独立模块。
+// 小米 CarWith / 亿连助手扫码 → 车机 Wi-Fi Direct GO → 10930/10922/10921/10920 会话。
+include(":easyconn")
+
 // 开发工具：在电脑的 JVM 上直接连真手机跑完整会话（不打进安装包）。
 include(":tools:desktop")
 // 真机实测用的小工具，不进应用本体。

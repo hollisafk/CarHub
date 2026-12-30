@@ -73,6 +73,8 @@ class CarLinkManager(
     private val wifi24g = Wifi24gTransport(context) { appendLog(it) }
     private val uibcClient = UibcInputClient { appendLog(it) }
 
+    // 亿连（EasyConn / CarbitLink）已拆成独立模块 :easyconn 的并列入口，CarLink 不再承载它。
+
     // Dual independent WFD/RTSP + MediaCodec sinks
     private val primarySink: WfdStreamSink = WfdStreamSink(
         channelId = 1,
