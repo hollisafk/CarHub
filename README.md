@@ -12,8 +12,8 @@ CarHub 由四套接收端整合而来，各自来源如下：
 | --- | --- | --- | --- |
 | HiCar | [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) `android4-support` 分支，同步基线 `0.3.9-android4`（上游 `280e052`） | `app`、`core:*`、`platform` 等模块 | GPL-3.0 |
 | CarPlay | [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) | `diplay`、`diplay-shared` 模块 | GPL-3.0 |
-| CarLink（安卓手机互联） | [Bigcaibird/lynkco-carlink](https://github.com/Bigcaibird/lynkco-carlink)（领克 820A ICCOA 2.0/3.0 无线手机互联；原 `legacy-api22` 工程，包名 `com.lynkco.carlink`） | `carlink` 库模块，1.0.3 并入合并版；1.0.7–1.0.19 补齐 CarWith 4.x 音视频通路 | [CC BY-NC-SA 4.0](carlink/LICENSE)（仅非商业使用，须署名并以相同方式共享） |
-| 亿连（EasyConn / CarbitLink） | 本仓库按抓包自行实现，无上游代码；依据见 [协议自研评估](docs/yilian-protocol-selfbuild-plan.md) | `easyconn` 模块，1.0.3 并入合并版 | GPL-3.0-only |
+| CarLink（安卓手机互联） | [Bigcaibird/lynkco-carlink](https://github.com/Bigcaibird/lynkco-carlink)（领克 820A ICCOA 2.0/3.0 无线手机互联；原 `legacy-api22` 工程，包名 `com.lynkco.carlink`） | `carlink` 库模块，1.0.2 并入合并版；1.0.7–1.0.19 补齐 CarWith 4.x 音视频通路 | [CC BY-NC-SA 4.0](carlink/LICENSE)（仅非商业使用，须署名并以相同方式共享） |
+| 亿连（EasyConn / CarbitLink） | 本仓库按抓包自行实现，无上游代码；依据见 [协议自研评估](docs/yilian-protocol-selfbuild-plan.md) | `easyconn` 模块，1.0.2 并入合并版 | GPL-3.0-only |
 
 其中 `carlink` 模块沿用上游 **CC BY-NC-SA 4.0**，不随合并改为 GPL-3.0；其余代码采用 [GPL-3.0-only](LICENSE)。两者许可条款不同，分发或二次开发时请分别遵守。本仓库负责将四套接收端整合为一个应用，并维护 CarHub 自身的构建、界面与兼容性改动，上游原有版权与许可声明按项目要求保留。具体的 OpenHC 衍生修改见 [FORK_NOTES.md](FORK_NOTES.md)；移植代码与第三方依赖声明见 [第三方声明](docs/THIRD_PARTY_NOTICES.md)。
 

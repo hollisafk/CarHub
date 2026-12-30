@@ -114,7 +114,7 @@ android {
         // 构建号同样从 1 开始。注意：安卓构建号必须单调递增，日后发版只能往上加，
         // 不能再回到比已发布安装包更小的号（否则系统会拒绝覆盖安装，只能卸载重装）。
         versionCode = 3
-        versionName = "1.0.3"
+        versionName = "1.0.2"
         // 合并版标记：顶栏挂「‹ 首页」、锁深色、返回键回入口页都靠它区分单应用包与合并包。
         buildConfigField("boolean", "MERGED_BUILD", "true")
         // 方法数超过 64K，安卓 4.x 要用 MultiDex 分包（5.0 起系统自带）。
