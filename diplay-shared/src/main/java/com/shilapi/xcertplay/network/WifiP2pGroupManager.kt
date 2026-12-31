@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.network
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.Manifest
 import android.annotation.TargetApi
@@ -51,7 +52,7 @@ class WifiP2pGroupManager(
     private var rememberedAttempt: P2pConfigurationMemory.Record? = null
     private var pendingSuccess: (() -> Boolean)? = null
     private var carPlayConfirmed = false
-    private val ownership = appContext.getSharedPreferences("carplay_wifi_p2p", Context.MODE_PRIVATE)
+    private val ownership = CarHubPrefs.of(appContext, "carplay_wifi_p2p")
     private val ssidPrefix by lazy {
 
         val id = runCatching { Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID) }

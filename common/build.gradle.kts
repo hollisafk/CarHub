@@ -3,9 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-// 合并版公共模块：两个接收端（OpenHC / DiPlay）共用的底座。
-// 这里只放「语义完全一致、谁用都不会变味」的东西：权限、通知渠道、设备信息、字节/十六进制、日志落盘。
-// 协议层各自的日志语义差别太大（OpenHC 单文件轮转、DiPlay 按会话分文件），不下沉到这里。
+// 合并版公共模块：四端共用的底座。
+// 这里只放「语义完全一致、谁用都不会变味」的东西：权限、通知渠道、设备信息、字节/十六进制、主题与导航、日志总开关。
+// 协议层各自的日志落盘语义差别太大（HiCar 单文件轮转、CarPlay 按会话分文件），不下沉到这里；
+// 统一的是总开关、端标签与版本前缀（见 CarHubLog）。
 android {
     namespace = "io.github.gcbond.openhc.common"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -23,6 +24,8 @@ android {
     }
     lint {
         abortOnError = false
+        // 权限统一声明在 app Manifest，库模块单独 lint 时不可见；本模块的调用点已做运行时权限判断 + SecurityException 捕获。
+        disable += "MissingPermission"
     }
 }
 
@@ -34,4 +37,7 @@ dependencies {
     // 图标控件用 androidx 的 PathParser，和 app 侧同一份实现。
     // 版本必须跟 app 分支对齐（1.12.0 的 minSdk 是 14）；用 1.16.0 会把整个包的 minSdk 顶到 21。
     api("androidx.core:core-ktx:1.12.0")
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.test)
 }

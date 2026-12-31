@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.lynkco.carlink.BuildConfig
+import io.github.gcbond.openhc.common.CarHubLog
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -110,17 +111,20 @@ object DiagnosticLogger {
     }
 
     fun log(tag: String, msg: String) {
-        Log.i(tag, msg)
+        if (!CarHubLog.enabled) return
+        CarHubLog.i(CarHubLog.Endpoint.CarLink, tag, msg)
         persist("I", tag, msg)
     }
 
     fun warn(tag: String, msg: String) {
-        Log.w(tag, msg)
+        if (!CarHubLog.enabled) return
+        CarHubLog.w(CarHubLog.Endpoint.CarLink, tag, msg)
         persist("W", tag, msg)
     }
 
     fun error(tag: String, msg: String, t: Throwable? = null) {
-        Log.e(tag, msg, t)
+        if (!CarHubLog.enabled) return
+        CarHubLog.e(CarHubLog.Endpoint.CarLink, tag, msg, t)
         persist("E", tag, msg + (t?.let { "\n" + Log.getStackTraceString(it) } ?: ""))
     }
 

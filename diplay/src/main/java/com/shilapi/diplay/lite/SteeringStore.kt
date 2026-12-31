@@ -1,4 +1,5 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.os.Build
@@ -101,7 +102,7 @@ internal object SteeringStore {
     private const val PREFS = "steering_profiles"
     private const val MAX_BYTES = 32 * 1024
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = CarHubPrefs.of(context, PREFS)
     private fun directory(context: Context) = File(context.filesDir, "steering-profiles").apply { mkdirs() }
 
     @Synchronized

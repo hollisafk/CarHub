@@ -832,6 +832,7 @@ internal class SettingsView(context: Context) : ScrollView(context) {
             val normalized = BluetoothAddressPolicy.normalize(input.text.toString())
             if (normalized != null) {
                 settings.manualBluetoothAddress = normalized
+                notifyBluetoothAddressChanged()
                 rebuild()
             } else {
                 Toast.makeText(context, R.string.settings_bt_invalid, Toast.LENGTH_SHORT).show()
@@ -839,6 +840,7 @@ internal class SettingsView(context: Context) : ScrollView(context) {
         })
         buttonRow.addView(actionButton(context, context.getString(R.string.action_clear)) {
             settings.manualBluetoothAddress = null
+            notifyBluetoothAddressChanged()
             rebuild()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = context.dp(12f)
@@ -859,6 +861,13 @@ internal class SettingsView(context: Context) : ScrollView(context) {
         })
         // 行内边距和 settingsRow 一致：自绘的行（分段选择、地址、声道等）文字左边界才对得上。
         return inner.apply { rowPadding(context) }
+    }
+
+    /** 手填蓝牙地址保存 / 清空后通知两端：还在等手机的连接用新地址重开，不用重启应用。 */
+    private fun notifyBluetoothAddressChanged() {
+        val app = context.applicationContext as? io.github.gcbond.openhc.OpenHcApp ?: return
+        app.wirelessIfCreated?.onBluetoothAddressChanged()
+        app.connection.onBluetoothAddressChanged()
     }
 
     /**

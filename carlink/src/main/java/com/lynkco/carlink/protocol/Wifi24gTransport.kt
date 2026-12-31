@@ -1,4 +1,5 @@
 package com.lynkco.carlink.protocol
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -72,6 +73,10 @@ class Wifi24gTransport(
     private var localOnlyHotspotStarting: Boolean = false
     @Volatile
     private var tetheringStarting: Boolean = false
+
+    /** 本端是否通过 startTethering 拉起了系统软 AP；释放时只关自己开的，不碰车机原本就有的热点。 */
+    @Volatile
+    private var systemSoftApStarted: Boolean = false
 
     init {
         // Android 5.1: 5GHz-first with automatic 2.4GHz fallback (see setupLegacyTransport).
@@ -569,6 +574,7 @@ class Wifi24gTransport(
                 startTethering3 != null -> startTethering3.invoke(service, 0, receiver, true)
                 else -> startTethering2!!.invoke(service, 0, receiver)
             }
+            systemSoftApStarted = true
             pollSystemSoftApReady(wifiManager, targetSsid, targetPsk, targetChannel, allowP2pFallback, attempt = 0)
             true
         } catch (t: Throwable) {
@@ -728,7 +734,59 @@ class Wifi24gTransport(
         localOnlyHotspotBssid = null
         localOnlyHotspotCallback = null
         localOnlyHotspotStarting = false
+        // 本端拉起的系统软 AP（startTethering）：离开时必须关掉，否则车机热点一直留着、后面
+        // HiCar / CarPlay 再开热点就撞「已被占用」。
+        if (systemSoftApStarted) {
+            systemSoftApStarted = false
+            stopSystemTethering()
+        }
+        tetheringStarting = false
+        // Wi-Fi P2P 组同样是全局唯一：本端建过的组离开就拆，别留给下一位（下一位 BUSY 时
+        // 会去 removeGroup，等于拆别人的组；这里主动拆更干净）。
+        val mgr = p2pManager
+        val ch = p2pChannel
+        if (mgr != null && ch != null) {
+            try {
+                mgr.removeGroup(ch, null)
+                onLog("release: removeGroup requested")
+            } catch (t: Throwable) {
+                onLog("release: removeGroup failed (${t.javaClass.simpleName}: ${t.message})")
+            }
+        }
         transportReady = false
+    }
+
+    /** 关掉本端通过 startTethering 拉起的系统软 AP（API 30+ 本端不走这条路）。 */
+    private fun stopSystemTethering() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) return
+        try {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return
+            val serviceField = android.net.ConnectivityManager::class.java.getDeclaredField("mService")
+            serviceField.isAccessible = true
+            val service = serviceField.get(cm) ?: return
+            val iCmClass = Class.forName("android.net.IConnectivityManager")
+            // 同 startTethering：API 22-29 是 stopTethering(int)，API 30+ 才多出 packageName。
+            val stopTethering4 = try {
+                iCmClass.getDeclaredMethod(
+                    "stopTethering",
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                )
+            } catch (_: NoSuchMethodException) {
+                null
+            }
+            if (stopTethering4 != null) {
+                stopTethering4.invoke(service, 0, context.packageName)
+            } else {
+                iCmClass.getDeclaredMethod("stopTethering", Int::class.javaPrimitiveType)
+                    .invoke(service, 0)
+            }
+            onLog("release: stopTethering requested")
+        } catch (t: Throwable) {
+            val c = t.cause ?: t
+            onLog("release: stopTethering failed (${c.javaClass.simpleName}: ${c.message})")
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -969,7 +1027,7 @@ class Wifi24gTransport(
 
     private fun loadOrCreateSoftApPassphrase(): String {
         return try {
-            val sp = context.getSharedPreferences("lynkco_carlink_prefs", Context.MODE_PRIVATE)
+            val sp = CarHubPrefs.of(context, "lynkco_carlink_prefs")
             val saved = sp.getString("softap_psk", null)?.trim().orEmpty()
             if (saved.length >= 8) {
                 saved

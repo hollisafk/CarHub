@@ -1,5 +1,6 @@
 package io.github.gcbond.openhc.common
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -11,8 +12,8 @@ import androidx.core.graphics.PathParser
 /**
  * 界面上的线条图标数据：24×24 画布、2 单位粗的圆头线，颜色由使用处着色。
  *
- * 放在 common 里是因为两个接收端都要画同一套图标（HiCar 侧的分类目录、CarPlay 侧的设置目录），
- * 各画一份必然长得不一样。路径数据和 main 分支（Compose 的 ImageVector）是同一份。
+ * 放在 common 里是因为四端都要画同一套图标（HiCar 的分类目录、CarPlay 的设置目录、
+ * Hub 与亿连的顶栏齿轮），各画一份必然长得不一样。
  */
 object SharedGlyphs {
     const val Back = "M15 18l-6-6 6-6"
@@ -40,7 +41,7 @@ object SharedGlyphs {
     const val Swap = "M17 3l3 3-3 3 M20 6H8a4 4 0 0 0-4 4v1 M7 21l-3-3 3-3 M4 18h12a4 4 0 0 0 4-4v-1"
 }
 
-/** 画布边长与线宽（和 main 分支的 24dp 图标网格一致）。 */
+/** 画布边长与线宽（24dp 图标网格，四端共用）。 */
 private const val GLYPH_CANVAS = 24f
 private const val GLYPH_STROKE = 2f
 
@@ -77,6 +78,8 @@ open class LineIconView(context: Context) : View(context) {
         layoutParams = ViewGroup.LayoutParams(sizePx, sizePx)
     }
 
+    // PathParser.createPathFromPathData 被 androidx 标成内部 API，但一直可用；与 app 侧图标同源实现。
+    @SuppressLint("RestrictedApi")
     override fun onDraw(canvas: Canvas) {
         val data = pathData
         if (data.isEmpty()) return

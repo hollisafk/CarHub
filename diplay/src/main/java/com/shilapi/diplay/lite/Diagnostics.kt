@@ -1,4 +1,5 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
@@ -53,7 +54,7 @@ internal object Diagnostics {
 
     fun quickCheckIfDue(activity: Activity) {
         if (running.get()) return
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = CarHubPrefs.of(activity, PREFS)
         if (prefs.getBoolean(KEY_REPORTED, false)) return
         activity.window.decorView.postDelayed({
             if (running.get()) return@postDelayed
@@ -590,7 +591,7 @@ internal object Diagnostics {
     }
 
     private fun markReported(activity: Activity) {
-        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        CarHubPrefs.of(activity, PREFS)
             .edit().putBoolean(KEY_REPORTED, true).apply()
     }
 

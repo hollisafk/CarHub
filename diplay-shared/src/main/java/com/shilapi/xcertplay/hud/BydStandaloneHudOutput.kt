@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.hud
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.ComponentName
 import android.content.Context
@@ -12,7 +13,7 @@ import java.security.MessageDigest
 
 internal class BydStandaloneHudOutput private constructor(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("byd_standalone_hud", Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(app, "byd_standalone_hud")
     private val session = BydStandaloneSession(
         send = { packet ->
             app.sendBroadcast(Intent("byd.hud.NAVIGATION").setComponent(TARGET)

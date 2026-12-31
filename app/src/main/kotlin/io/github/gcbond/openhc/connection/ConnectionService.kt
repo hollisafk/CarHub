@@ -20,7 +20,7 @@ class ConnectionService : BaseForegroundService() {
         get() = controller.serviceInForeground
         set(value) { controller.serviceInForeground = value }
 
-    override fun notificationContent(): Pair<Int, Int> = when (controller.state.value.phase) {
+    override fun notificationText(): Pair<Int, Int> = when (controller.state.value.phase) {
         Phase.PROJECTING -> R.string.notification_projecting to R.string.notification_projecting_text
         Phase.PAIRING -> R.string.notification_connecting to R.string.notification_pairing_text
         Phase.CONFIRM_ON_PHONE, Phase.CONNECTING, Phase.WAITING_USB_PERMISSION, Phase.USB_DEBUGGING_ON ->

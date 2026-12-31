@@ -3,6 +3,7 @@ package io.github.gcbond.openhc.common
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -10,10 +11,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 三端统一的界面规范：字号、深浅色切换胶囊、设置齿轮按钮。
+ * 四端统一的界面规范：字号、dp 换算、圆角底、深浅色切换胶囊、设置齿轮按钮。
  *
- * 以合并版入口页（HubActivity）的样式为基准，HiCar / CarPlay / CarLink 都从这里取控件，
+ * 以合并版入口页（HubActivity）的样式为基准，HiCar / CarPlay / CarLink / 亿连都从这里取控件，
  * 配色读 [Brand]、深浅色真值读写走 [ThemePrefs]，避免各端各画一套导致主题切换后外观不一致。
+ * 各端历史兼容层（HiCar 的 Palette/roundedBackground、DiPlay 的 Ui.card/pillSolid）统一委托本类，
+ * 不再另起一套绘制实现。
  */
 object HubChrome {
 
@@ -26,8 +29,10 @@ object HubChrome {
         const val Caption = 12f
     }
 
-    fun dp(context: Context, value: Int): Int =
-        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+    fun dp(context: Context, value: Int): Int = dp(context, value.toFloat())
+
+    fun dp(context: Context, value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
 
     /** 圆角底，可选描边。 */
     fun rounded(color: Int, radiusPx: Float, border: Int? = null, borderPx: Int = 1): GradientDrawable =
@@ -37,6 +42,20 @@ object HubChrome {
             setColor(color)
             if (border != null) setStroke(borderPx, border)
         }
+
+    /** 按 dp 指定圆角与描边的圆角底；全屏透明描边（alpha=0）会自动忽略。 */
+    fun roundedDp(
+        context: Context,
+        color: Int,
+        radiusDp: Float,
+        border: Int? = null,
+        borderDp: Float = 1f,
+    ): GradientDrawable = rounded(
+        color,
+        dp(context, radiusDp).toFloat(),
+        border?.takeIf { android.graphics.Color.alpha(it) != 0 },
+        dp(context, borderDp),
+    )
 
     /**
      * ☀/☾ 双格主题切换胶囊：浅色太阳、深色月亮，与入口页右上角一致。

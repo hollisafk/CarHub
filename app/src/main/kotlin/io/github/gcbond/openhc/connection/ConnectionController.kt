@@ -144,6 +144,8 @@ class ConnectionController(context: Context) {
     private var stoppedWhilePlugged = false
     private var attempt: Attempt? = null
     private var attemptCounter = 0
+    /** 改了车机蓝牙地址后要用新地址重开有线连接：等上一次收尾完再执行。 */
+    private var restartForBluetoothAddress = false
     private val gate = ReplugGate(REPLUG_ABSENT_MS)
     private var gatePolling = false
 
@@ -210,8 +212,39 @@ class ConnectionController(context: Context) {
         beginAttempt()
     }
 
+    /** 当前有线连接用的车机蓝牙地址（空闲时为 null），给设置页判断新地址是否已经生效。 */
+    fun activeBluetoothAddress(): String? = attempt?.config?.bluetoothAddress
+
+    /**
+     * 设置里保存 / 清空了手填的蓝牙地址：还没发过 carInfo 的有线连接马上用新地址重开，不用重启应用。
+     * 手机已经切到 USB 网卡、正在投屏的那次不受影响，下次重连才用新地址。
+     */
+    fun onBluetoothAddressChanged() = post {
+        val address = BluetoothChannel.choice(app).address
+        val current = attempt
+        if (current == null) {
+            DiagLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}，当前没有有线连接，下次连接生效")
+            return@post
+        }
+        if (current.config.bluetoothAddress.equals(address, ignoreCase = true)) {
+            DiagLog.i(TAG, "车机蓝牙地址没变（${address ?: "未设置"}），不用重开第 ${current.id} 次连接")
+            return@post
+        }
+        if (current.tearingDown || current.waitingForSwitch || current.replugRequired) {
+            DiagLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}，第 ${current.id} 次有线已经发过 carInfo，下次重连生效")
+            return@post
+        }
+        DiagLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}，用新地址重开第 ${current.id} 次有线连接")
+        restartForBluetoothAddress = true
+        connectionWanted = true
+        apply(ConnectionSignal.StopRequested)
+        current.causes.onUserStop()
+        teardown(current)
+    }
+
     /** 首页「停止」：本次连接按顺序收尾，不再自动重连。 */
     fun stop() = post {
+        restartForBluetoothAddress = false
         connectionWanted = false
         // 手机还插着时用户点了停止：这次插入不再自动开始，拔下重插（或点开始）再说。
         stoppedWhilePlugged = phonePresent()
@@ -892,6 +925,15 @@ class ConnectionController(context: Context) {
             releaseForeground()
         } else if (!replugPending) {
             beginAttempt()
+        }
+        // 改了车机蓝牙地址：用新地址重开刚才那次还没发 carInfo 的有线连接。
+        if (restartForBluetoothAddress) {
+            restartForBluetoothAddress = false
+            if (phonePresent() && gateOpen()) {
+                DiagLog.i(TAG, "车机蓝牙地址已改，用新地址重开有线连接")
+                connectionWanted = true
+                beginAttempt()
+            }
         }
         ensureGatePolling()
     }

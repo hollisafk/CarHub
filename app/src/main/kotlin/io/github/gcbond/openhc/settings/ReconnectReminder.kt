@@ -52,6 +52,8 @@ object ReconnectReminder {
         after: Map<PendingSetting, String>,
         wiredActive: Boolean,
         wirelessActive: Boolean,
+        /** 已经即时生效、不需要重新连接的项（例如手填蓝牙地址触发了等待中的连接重开）。 */
+        appliedImmediately: Set<PendingSetting> = emptySet(),
     ): List<PendingSetting> {
         if (!wiredActive && !wirelessActive) return emptyList()
         return PendingSetting.values().filter { key ->
@@ -59,6 +61,7 @@ object ReconnectReminder {
             val new = after[key]
             when {
                 old == new -> false
+                key in appliedImmediately -> false
                 key.wirelessOnly && !wirelessActive -> false
                 else -> true
             }

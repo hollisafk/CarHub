@@ -38,7 +38,7 @@ object LogExport {
     private const val CACHE_SUBDIR = "logs"
 
     /** 安卓 4.1～4.3 没有「另存为」界面，直接写这里。 */
-    private const val LEGACY_DIR = "OpenHC"
+    private const val LEGACY_DIR = "CarHub"
 
     /** 「另存为」的 intent，[canSaveToChosenFolder] 和 [launchSave] 共用。 */
     private fun saveIntent(): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

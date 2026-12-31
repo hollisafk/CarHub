@@ -24,7 +24,7 @@ class WirelessService : BaseForegroundService() {
     override fun logError(message: String, e: Throwable) = AppLog.e(logTag, message, e)
     override fun logWarning(message: String) = AppLog.w(logTag, message)
 
-    override fun notificationContent(): Pair<Int, Int> {
+    override fun notificationText(): Pair<Int, Int> {
         val state = controller.state.value
         val autoRetry = controller.autoRetryPending
         return when (state.phase) {

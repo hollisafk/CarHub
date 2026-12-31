@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import androidx.core.content.edit
@@ -8,7 +9,7 @@ import androidx.core.content.edit
  * 在连接结束时读。任意线程可读写。
  */
 class WirelessNetworkPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     /**
      * 退出后恢复车机 WiFi（默认关）：无线连接结束、热点关掉以后，如果车机 WiFi 是被本应用的热点顶掉的，就把它打开

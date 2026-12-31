@@ -1,10 +1,10 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
+import io.github.gcbond.openhc.common.CarHubForegroundService
 import io.github.gcbond.openhc.common.NotificationChannels
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
@@ -18,9 +18,13 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import android.view.WindowManager
+import android.widget.Toast
 import com.shilapi.xcertplay.CarPlayFailureClass
 import com.shilapi.xcertplay.airplay.AirPlayConfig
 import com.shilapi.xcertplay.airplay.AirPlayContact
@@ -56,6 +60,40 @@ import java.util.Locale
 class LiteSessionService : Service() {
 
     private var controller: CarPlayController? = null
+
+    private val autoVideoHandler = Handler(Looper.getMainLooper())
+    private var autoVideoEnabled = true
+    private var autoVideoRetries = 0
+    private var autoVideoCeiling = 100
+    private var autoVideoFpsCap = 0
+    private var autoVideoLoadStrikes = 0
+    private var autoVideoLoadAdapted = false
+    private var autoVideoBase: AutoVideo.Profile? = null
+    private var autoVideoProfile: AutoVideo.Profile? = null
+    private var autoVideoProbeName = "unavailable"
+    private var autoVideoFirstFrame = false
+    private var autoVideoReadySince = 0L
+    private var autoVideoRecoveryPending = false
+    private var autoVideoGeneration = 0
+    private var autoVideoWatchRunnable: Runnable? = null
+    private var autoVideoStableRunnable: Runnable? = null
+
+    private fun resetAutoVideoForNewSession() {
+        autoVideoGeneration++
+        autoVideoHandler.removeCallbacksAndMessages(null)
+        autoVideoRetries = 0
+        autoVideoCeiling = 100
+        autoVideoFpsCap = 0
+        autoVideoLoadStrikes = 0
+        autoVideoLoadAdapted = false
+        autoVideoBase = null
+        autoVideoProfile = null
+        autoVideoFirstFrame = false
+        autoVideoReadySince = 0L
+        autoVideoRecoveryPending = false
+        autoVideoWatchRunnable = null
+        autoVideoStableRunnable = null
+    }
 
     @Volatile private var currentStage: LiteLog.Stage = LiteLog.Stage.UsbEnum
 
@@ -153,8 +191,11 @@ class LiteSessionService : Service() {
             markStage(LiteLog.Stage.AirPlayEstablish, "session active peer=${session.host}")
         }
 
-        override fun onSessionEnded(session: AirPlaySession) {
-            LiteState.phase = LiteState.Phase.IDLE
+        override fun onVideoFrameRendered(session: AirPlaySession) {
+            autoVideoHandler.post { onAutoVideoFirstFrame() }
+        }
+
+        override fun onSessionEnded(session: AirPlaySession) {            LiteState.phase = LiteState.Phase.IDLE
 
             val endedState = when {
                 userStopped -> "会话已结束" to LiteState.UiStateCode.S14
@@ -195,6 +236,14 @@ class LiteSessionService : Service() {
                 markStage(LiteLog.Stage.FirstFrame, "first frame rendered")
 
                 LiteLog.log("anchor", AnchorLog.firstFrame())
+                autoVideoHandler.post { onAutoVideoFirstFrame() }
+            }
+
+            if (message.contains("decoder configuration failed")) {
+                autoVideoHandler.post { recoverAutoVideo("视频解码器配置失败") }
+            }
+            if (message.contains("video stats") && message.contains("shown=")) {
+                autoVideoHandler.post { onAutoVideoStats(message) }
             }
 
             if (message.contains("recovery stalled: keyframe requested")) {
@@ -259,13 +308,15 @@ class LiteSessionService : Service() {
         T3NetProbe.schedule(this, "session")
 
         LiteLog.beginSession()
+        resetAutoVideoForNewSession()
         startController()
         return START_STICKY
     }
 
     override fun onDestroy() {
-
         userStopped = true
+        autoVideoGeneration++
+        autoVideoHandler.removeCallbacksAndMessages(null)
 
         LiteSteeringKeys.detach()
 
@@ -302,6 +353,11 @@ class LiteSessionService : Service() {
     }
 
     private fun startController() {
+        autoVideoGeneration++
+        autoVideoWatchRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoStableRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoWatchRunnable = null
+        autoVideoStableRunnable = null
 
         closingController?.let { closing ->
             closingController = null
@@ -356,8 +412,62 @@ class LiteSessionService : Service() {
 
         val full = if (config.resolutionMode == "manual") manualMetrics(config) else screenMetrics()
 
-        val fps = AirPlayDisplaySettings.sanitizeFps(config.videoFps)
-        val size = capStreamSize(scaleDisplay(full, config.videoScalePercent), full)
+        val fpsRequested = AirPlayDisplaySettings.sanitizeFps(config.videoFps)
+        var fps = fpsRequested
+        // 自动画面适配依赖硬解能力查询（API 21+ 且枚举成功）：查不到（API 16-20 老车机或解码器列表不可用）时
+        // 不能走「忽略手动分辨率/缩放」的自动逻辑，必须退回手动设置，否则手动分辨率与缩放百分比全部失效。
+        val autoVideoProbe = if (config.autoVideo && !config.softwareVideoDecoder) {
+            AutoVideo.probe("video/avc")
+        } else {
+            null
+        }
+        autoVideoEnabled = autoVideoProbe?.limits != null
+        var size = if (autoVideoEnabled) {
+            // 自动适配：以整块车机屏幕为基准（忽略手动分辨率/缩放），再由 AutoVideo 按硬解能力挑选。
+            val base = screenMetrics()
+            capStreamSize(scaleDisplay(base, 100), base)
+        } else {
+            capStreamSize(scaleDisplay(full, config.videoScalePercent), full)
+        }
+        var autoVideoNote = when {
+            autoVideoEnabled -> "off"
+            autoVideoProbe != null ->
+                "off(unsupported: probe=${autoVideoProbe.name}, api=${Build.VERSION.SDK_INT}，已退回手动分辨率/缩放)"
+            config.autoVideo && config.softwareVideoDecoder -> "off(software-decode，按手动分辨率/缩放)"
+            else -> "off(手动模式)"
+        }
+        if (autoVideoEnabled) {
+            val probe = autoVideoProbe!!
+            val base = AutoVideo.Profile(
+                maxOf(2, size.first and -2),
+                maxOf(2, size.second and -2),
+                fpsRequested,
+            )
+            val maxFps = if (autoVideoFpsCap > 0) autoVideoFpsCap else fpsRequested
+            val remembered = if (autoVideoRetries == 0) {
+                AutoVideo.loadRemembered(this, "video/avc", probe.name, base, probe.limits, maxFps)
+            } else {
+                null
+            }
+            val chosen = remembered ?: AutoVideo.choose(
+                base.width,
+                base.height,
+                fpsRequested,
+                autoVideoCeiling,
+                probe.limits,
+                maxFps,
+            )
+            autoVideoBase = base
+            autoVideoProfile = chosen
+            autoVideoProbeName = probe.name
+            size = chosen.width to chosen.height
+            fps = chosen.fps
+            autoVideoNote = "probe=${probe.name} base=$base selected=$chosen " +
+                "remembered=${remembered != null} ceiling=${autoVideoCeiling}% retries=$autoVideoRetries"
+        } else {
+            autoVideoBase = null
+            autoVideoProfile = null
+        }
 
         val declared = if (size.second * 8 < size.first * 3) {
             val snapped = size.first * 3 / 8
@@ -368,7 +478,8 @@ class LiteSessionService : Service() {
             "service",
             "构造 CarPlayController deviceId=$deviceId btMac=$btMac " +
                 "screen=${size.first}x${size.second} full=${full.first}x${full.second} " +
-                "fps=$fps scale=${config.videoScalePercent}% speakerForCalls=${config.speakerForCalls} " +
+                "fps=$fps scale=${if (autoVideoEnabled) "auto" else "${config.videoScalePercent}%"} " +
+                "videoAuto=$autoVideoNote speakerForCalls=${config.speakerForCalls} " +
                 "softDecode=${config.softwareVideoDecoder} " +
                 "audioStream(media/nav)=${config.mediaAudioStream}/${config.navAudioStream} " +
                 "avPath=${config.avPathMode} variant=${config.btAudioInfoVariant} " +
@@ -570,6 +681,147 @@ class LiteSessionService : Service() {
         newController.start()
 
         LiteSteeringKeys.attach(this, newController)
+        if (autoVideoEnabled && autoVideoProfile != null) {
+            autoVideoFirstFrame = false
+            autoVideoReadySince = 0L
+            autoVideoRecoveryPending = false
+            scheduleAutoVideoWatch(autoVideoGeneration)
+        }
+    }
+
+    private fun scheduleAutoVideoWatch(generation: Int) {
+        autoVideoWatchRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                if (generation != autoVideoGeneration || userStopped || !LiteState.running) return
+                if (!autoVideoEnabled || autoVideoFirstFrame || autoVideoRecoveryPending) return
+                val sink = mediaSink ?: return
+                val now = SystemClock.elapsedRealtime()
+                if (sink.hasReceivedVideoData()) {
+                    if (autoVideoReadySince == 0L) autoVideoReadySince = now
+                    if (now - autoVideoReadySince >= AUTO_VIDEO_NO_FRAME_MS) {
+                        recoverAutoVideo("收到视频数据但 ${AUTO_VIDEO_NO_FRAME_MS / 1000} 秒仍无首帧")
+                        return
+                    }
+                }
+                autoVideoHandler.postDelayed(this, 1000L)
+            }
+        }
+        autoVideoWatchRunnable = runnable
+        autoVideoHandler.postDelayed(runnable, 1000L)
+    }
+
+    private fun onAutoVideoFirstFrame() {
+        if (autoVideoFirstFrame) return
+        autoVideoFirstFrame = true
+        autoVideoReadySince = 0L
+        autoVideoLoadStrikes = 0
+        val profile = autoVideoProfile ?: return
+        val base = autoVideoBase ?: return
+        if (!autoVideoEnabled || userStopped) return
+        val generation = autoVideoGeneration
+        autoVideoStableRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        val stable = Runnable {
+            if (generation != autoVideoGeneration || userStopped || !autoVideoFirstFrame) return@Runnable
+            AutoVideo.saveRemembered(this, "video/avc", autoVideoProbeName, base, profile)
+            LiteLog.log("autovideo", "首帧稳定 3 秒，已记住可用画面参数：$profile（基准=$base）")
+            autoVideoStableRunnable = null
+        }
+        autoVideoStableRunnable = stable
+        autoVideoHandler.postDelayed(stable, AUTO_VIDEO_STABLE_MS)
+    }
+
+    private fun onAutoVideoStats(message: String) {
+        if (!autoVideoEnabled || userStopped || !autoVideoFirstFrame || autoVideoRecoveryPending) return
+        val profile = autoVideoProfile ?: return
+        if (profile.fps < 50 || autoVideoLoadAdapted) return
+        val rx = RX_FPS_REGEX.find(message)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: return
+        val shown = SHOWN_FPS_REGEX.find(message)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: return
+        // 只有源确实在发 60 帧、但本机只显示出明显低于 60 的帧率，才判定为硬解/渲染负载不足；
+        // 若 iPhone 本身只发 30 帧（如省电/停车），不误判。
+        if (rx < 45.0) {
+            autoVideoLoadStrikes = 0
+            return
+        }
+        if (shown >= 42.0) {
+            autoVideoLoadStrikes = 0
+            return
+        }
+        autoVideoLoadStrikes++
+        LiteLog.log(
+            "autovideo",
+            "帧率负载告警：rx=${"%.1f".format(rx)}fps shown=${"%.1f".format(shown)}fps " +
+                "连续=$autoVideoLoadStrikes/${AUTO_VIDEO_LOAD_WINDOWS}",
+        )
+        if (autoVideoLoadStrikes >= AUTO_VIDEO_LOAD_WINDOWS) {
+            autoVideoLoadStrikes = 0
+            adaptAutoVideoTo30fps("收到 ${"%.1f".format(rx)}fps 但只显示 ${"%.1f".format(shown)}fps")
+        }
+    }
+
+    private fun adaptAutoVideoTo30fps(reason: String) {
+        if (!autoVideoEnabled || userStopped || autoVideoLoadAdapted || autoVideoRecoveryPending) return
+        val profile = autoVideoProfile ?: return
+        val base = autoVideoBase ?: return
+        if (profile.fps < 50) return
+        autoVideoLoadAdapted = true
+        autoVideoFpsCap = 30
+        autoVideoRecoveryPending = true
+        autoVideoWatchRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoStableRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoWatchRunnable = null
+        autoVideoStableRunnable = null
+        AutoVideo.forgetRemembered(this, "video/avc", autoVideoProbeName, base)
+        LiteLog.log(
+            "autovideo",
+            "$reason，画面掉帧：自动切到 30 帧并重连（profile=$profile base=$base）",
+        )
+        Toast.makeText(this, "画面掉帧，正在自动切换到 30 帧重连…", Toast.LENGTH_SHORT).show()
+        val generation = autoVideoGeneration
+        autoVideoHandler.postDelayed({
+            if (generation != autoVideoGeneration || userStopped) return@postDelayed
+            autoVideoRecoveryPending = false
+            autoVideoFirstFrame = false
+            LiteState.phase = LiteState.Phase.CONNECTING
+            LiteState.statusText = "画面掉帧，自动 30 帧重连中…"
+            startController()
+        }, AUTO_VIDEO_RETRY_DELAY_MS)
+    }
+
+    private fun recoverAutoVideo(reason: String) {
+        if (!autoVideoEnabled || userStopped || autoVideoRecoveryPending || autoVideoFirstFrame) return
+        val profile = autoVideoProfile ?: return
+        val base = autoVideoBase ?: return
+        if (autoVideoRetries >= AUTO_VIDEO_MAX_RETRIES) {
+            LiteLog.log("autovideo", "$reason，但已达到自动降级上限（$AUTO_VIDEO_MAX_RETRIES 次），不再重试")
+            return
+        }
+        autoVideoRecoveryPending = true
+        autoVideoWatchRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoStableRunnable?.let { autoVideoHandler.removeCallbacks(it) }
+        autoVideoWatchRunnable = null
+        autoVideoStableRunnable = null
+        autoVideoCeiling = AutoVideo.nextCeiling(profile.width, base.width)
+        autoVideoRetries++
+        AutoVideo.forgetRemembered(this, "video/avc", autoVideoProbeName, base)
+        LiteLog.log(
+            "autovideo",
+            "$reason，自动降低清晰度重连：retry=$autoVideoRetries/$AUTO_VIDEO_MAX_RETRIES " +
+                "profile=$profile base=$base ceiling=${autoVideoCeiling}%",
+        )
+        Toast.makeText(
+            this,
+            "画面解码不兼容，正在自动降低清晰度重试（$autoVideoRetries/$AUTO_VIDEO_MAX_RETRIES）",
+            Toast.LENGTH_SHORT,
+        ).show()
+        val generation = autoVideoGeneration
+        autoVideoHandler.postDelayed({
+            if (generation != autoVideoGeneration || userStopped) return@postDelayed
+            autoVideoRecoveryPending = false
+            LiteState.phase = LiteState.Phase.CONNECTING
+            LiteState.statusText = "画面自动适配重连中（${autoVideoCeiling}%）…"
+            startController()
+        }, AUTO_VIDEO_RETRY_DELAY_MS)
     }
 
     private fun onStatus(status: CarPlayStatus) {
@@ -853,7 +1105,7 @@ class LiteSessionService : Service() {
     }
 
     private fun loadOrCreateIdentity(): AirPlayIdentity {
-        val prefs = getSharedPreferences(IDENTITY_PREFS, MODE_PRIVATE)
+        val prefs = CarHubPrefs.of(this, IDENTITY_PREFS)
         val privateKey = prefs.getString(KEY_PRIVATE_KEY, null)
         val publicKey = prefs.getString(KEY_PUBLIC_KEY, null)
         val pairingId = prefs.getString(KEY_PAIRING_ID, null)
@@ -888,7 +1140,7 @@ class LiteSessionService : Service() {
     }
 
     private fun createPairingStore(): PairingStore {
-        val prefs = getSharedPreferences(PAIRING_PREFS, MODE_PRIVATE)
+        val prefs = CarHubPrefs.of(this, PAIRING_PREFS)
         val store = PairingStore { identifier, publicKey ->
             prefs.edit()
                 .putString(identifier, Base64.encodeToString(publicKey, Base64.NO_WRAP))
@@ -906,7 +1158,7 @@ class LiteSessionService : Service() {
     }
 
     private fun loadLockdownPairRecord(): LockdownPairRecord? {
-        val prefs = getSharedPreferences(WIRED_PAIRING_PREFS, MODE_PRIVATE)
+        val prefs = CarHubPrefs.of(this, WIRED_PAIRING_PREFS)
         val hostId = prefs.getString("host_id", null) ?: return null
         val systemBuid = prefs.getString("system_buid", null) ?: return null
         val wifiMac = prefs.getString("wifi_mac", null) ?: return null
@@ -942,7 +1194,7 @@ class LiteSessionService : Service() {
     }
 
     private fun saveLockdownPairRecord(record: LockdownPairRecord) {
-        getSharedPreferences(WIRED_PAIRING_PREFS, MODE_PRIVATE).edit()
+        CarHubPrefs.of(this, WIRED_PAIRING_PREFS).edit()
             .putString("host_id", record.hostId)
             .putString("system_buid", record.systemBuid)
             .putString("wifi_mac", record.wifiMacAddress)
@@ -957,7 +1209,7 @@ class LiteSessionService : Service() {
     }
 
     private fun clearLockdownPairRecord() {
-        getSharedPreferences(WIRED_PAIRING_PREFS, MODE_PRIVATE).edit().clear().apply()
+        CarHubPrefs.of(this, WIRED_PAIRING_PREFS).edit().clear().apply()
         LiteLog.log("service", "已清除有线 Lockdown 配对记录")
     }
 
@@ -999,7 +1251,7 @@ class LiteSessionService : Service() {
     }
 
     private fun wifiLinkSnapshot(): String {
-        val wifi = getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             ?: return "wm=unavailable"
         return try {
             val info = wifi.connectionInfo ?: return "wm=no-info"
@@ -1091,29 +1343,29 @@ class LiteSessionService : Service() {
     }
 
     private fun buildNotification(): Notification {
-
-        if (Build.VERSION.SDK_INT >= 26) {
-            // 渠道创建走公共模块，和 OpenHC 的两个前台服务共用一份实现。
-            NotificationChannels.ensureLow(this, CHANNEL_ID, "CarPlay 会话")
-            return Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_brand_notification)
-                .setContentTitle("车机互联")
-                .setContentText("CarPlay 会话保持中")
-                .setOngoing(true)
-                .build()
-        }
-        return Notification.Builder(this)
-            .setSmallIcon(R.drawable.ic_brand_notification)
-            .setContentTitle("车机互联")
-            .setContentText("无线 CarPlay 会话保持中")
-            .setOngoing(true)
-            .getNotification()
+        // 渠道与通知构建统一走公共模块，和 HiCar / CarLink 的前台服务共用一套兼容口径。
+        NotificationChannels.ensureLow(this, CHANNEL_ID, "CarPlay 会话")
+        return CarHubForegroundService.buildNotification(
+            this,
+            CHANNEL_ID,
+            R.drawable.ic_brand_notification,
+            "车机互联" to "CarPlay 会话保持中",
+            CarHubForegroundService.contentIntent(this, MainActivity::class.java),
+        )
     }
 
     companion object {
         private const val NOTIFICATION_ID = 1
 
         private const val CHANNEL_ID = "session"
+
+        private const val AUTO_VIDEO_NO_FRAME_MS = 8_000L
+        private const val AUTO_VIDEO_STABLE_MS = 3_000L
+        private const val AUTO_VIDEO_RETRY_DELAY_MS = 700L
+        private const val AUTO_VIDEO_MAX_RETRIES = 2
+        private const val AUTO_VIDEO_LOAD_WINDOWS = 2
+        private val RX_FPS_REGEX = Regex("""rx=([0-9.]+)fps""")
+        private val SHOWN_FPS_REGEX = Regex("""shown=([0-9.]+)fps""")
 
         @Volatile
         var current: LiteSessionService? = null

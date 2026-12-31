@@ -45,7 +45,7 @@
     <string name="wireless_notice_write_settings">安卓 8.0 以下的车机只能用「普通个人热点」开无线连接，系统要求给本应用「修改系统设置」权限。已为你打开系统设置页：请找到「修改系统设置」并允许，然后回到这里再点「开始」。注意：这种热点会占用车机的数据网络，车机没联网时手机也上不了网。</string>
     <string name="wireless_notice_permissions">无线连接需要这些权限：%1$s。请点「授权」，在系统框里允许。</string>
     <string name="wireless_notice_permissions_permanent">无线连接需要这些权限：%1$s。系统不再弹框了，请点「去系统设置」，在本应用的权限里打开。</string>
-    <string name="wireless_notice_precise_location">请在系统框里选「精确位置」：开热点要用精确位置权限（OpenHC 不读取位置）。</string>
+    <string name="wireless_notice_precise_location">请在系统框里选「精确位置」：开热点要用精确位置权限（CarHub 不读取位置）。</string>
     <string name="wireless_notice_wired_active">有线连接正在进行。先在首页「有线连接」里点「停止」，再用无线连接。</string>
     <string name="wireless_notice_wireless_active">无线连接正在进行。先在首页「无线连接」里点「停止」，再用有线连接。</string>
     <string name="wireless_notice_ended">上次无线连接结束：%1$s</string>
@@ -67,7 +67,7 @@
     <string name="wireless_end_internal">内部错误（%1$s）</string>
 
     <!-- 通知 -->
-    <string name="wireless_notification_waiting">OpenHC 无线连接</string>
+    <string name="wireless_notification_waiting">CarHub 无线连接</string>
     <string name="wireless_notification_scan_text">请用手机扫描车机屏幕上的二维码</string>
-    <string name="wireless_notification_connecting">OpenHC 正在无线连接手机</string>
+    <string name="wireless_notification_connecting">CarHub 正在无线连接手机</string>
 </resources>

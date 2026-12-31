@@ -1,6 +1,7 @@
 package com.shilapi.diplay.lite
 
 import io.github.gcbond.openhc.common.Brand
+import io.github.gcbond.openhc.common.HubChrome
 
 import android.content.Context
 import android.graphics.Canvas
@@ -89,11 +90,12 @@ class WrapRadioGroup(context: Context) : LinearLayout(context) {
     }
 }
 
+/**
+ * CarPlay 侧的配色与控件兼容别名：色值真值在四端共用的 [Brand]，
+ * dp 换算与圆角底绘制统一委托 [HubChrome]，单独编译 DiPlay 时行为不变。
+ * 都是 get() 属性：重建界面时才取当前值，切了深浅色重画就能换过来。
+ */
 object Ui {
-
-    // 合并版统一色板（Brand）：入口页、HiCar 侧、CarPlay 侧三处共用一套颜色，
-    // 单独编译 DiPlay 时也从这里取，色值不变。
-    // 都是 get() 属性：重建界面时才取当前值，切了深浅色重画就能换过来。
     val BG: Int get() = Brand.Bg
     val CARD: Int get() = Brand.Card
     val BORDER: Int get() = Brand.Border
@@ -116,8 +118,7 @@ object Ui {
     val NAV_SELECTED: Int get() = Brand.NavSelected
     val NAV_SELECTED_TEXT: Int get() = Brand.NavSelectedText
 
-    fun dip(context: Context, dp: Int): Int =
-        (dp * context.resources.displayMetrics.density + 0.5f).toInt()
+    fun dip(context: Context, dp: Int): Int = HubChrome.dp(context, dp)
 
     val FONT_REGULAR: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
 
@@ -125,27 +126,17 @@ object Ui {
 
     fun font(bold: Boolean = false): Typeface = if (bold) FONT_MEDIUM else FONT_REGULAR
 
-    fun card(context: Context, radiusDp: Int = 20): GradientDrawable = GradientDrawable().apply {
-        setColor(CARD)
-        setStroke(dip(context, 1), BORDER)
-        cornerRadius = dip(context, radiusDp).toFloat()
-    }
+    fun card(context: Context, radiusDp: Int = 20): GradientDrawable =
+        HubChrome.roundedDp(context, CARD, radiusDp.toFloat(), BORDER, 1f)
 
-    fun pillSolid(context: Context, color: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dip(context, 22).toFloat()
-    }
+    fun pillSolid(context: Context, color: Int): GradientDrawable =
+        HubChrome.rounded(color, dip(context, 22).toFloat())
 
-    fun pillOutline(context: Context, color: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(Color.TRANSPARENT)
-        setStroke(dip(context, 1), color)
-        cornerRadius = dip(context, 22).toFloat()
-    }
+    fun pillOutline(context: Context, color: Int): GradientDrawable =
+        HubChrome.rounded(Color.TRANSPARENT, dip(context, 22).toFloat(), color, dip(context, 1))
 
-    fun fillInput(context: Context): GradientDrawable = GradientDrawable().apply {
-        setColor(INPUT_FILL)
-        cornerRadius = dip(context, 8).toFloat()
-    }
+    fun fillInput(context: Context): GradientDrawable =
+        HubChrome.rounded(INPUT_FILL, dip(context, 8).toFloat())
 
     fun radio(context: Context, checked: Boolean): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL

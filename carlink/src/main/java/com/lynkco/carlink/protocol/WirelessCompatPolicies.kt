@@ -1,4 +1,5 @@
 package com.lynkco.carlink.protocol
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
@@ -142,7 +143,7 @@ object CarIdentityPolicy {
         parseMac(adapterMac)?.let { return it }
 
         // 3. Cached persisted random unicast carId
-        val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val sp = CarHubPrefs.of(appCtx, PREFS_NAME)
         val cachedB64 = sp.getString(KEY_CAR_ID, null)
         if (!cachedB64.isNullOrBlank()) {
             try {

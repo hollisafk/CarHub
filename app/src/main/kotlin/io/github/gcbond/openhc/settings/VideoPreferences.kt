@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import androidx.core.content.edit
@@ -9,7 +10,7 @@ import io.github.gcbond.openhc.platform.media.VideoDecoder
  * 画面相关的调试设置（单独一个 SharedPreferences 文件）。改动在下一次连接时生效。任意线程可读写。
  */
 class VideoPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     /**
      * 调试：按屏幕刷新的节拍上屏（同一次刷新最多放一帧新画面，每帧最多晚一个刷新周期），默认开。

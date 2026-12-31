@@ -41,12 +41,7 @@ class CarbitP2pGo(
     companion object {
         const val DEVICE_PREFIX = "CarLink-"
         const val DEFAULT_GO_IP = "192.168.49.1"
-        private const val PREFS = "easyconn_p2p"
-        private const val KEY_LAST_PEER_MAC = "last_peer_mac"
-        private const val KEY_RECENT_INVITE_FAILED_MAC = "recent_invite_failed_mac"
     }
-
-    private fun p2pPrefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Volatile
     var ssid: String = ""
@@ -177,59 +172,10 @@ class CarbitP2pGo(
         )
         onLog("[Carbit/P2P] GO 就绪 ssid=${info.ssid} ip=${info.goIp} name=${info.deviceName} band=${bandLabel(info.freqMhz)} freq=${info.freqMhz}")
         startKeepAlive(info)
-        // 手机 CarWith 扫码后自己会走 P2pController.connect(码里的 name) → discoverPeers → 匹配 deviceName → WifiP2pManager.connect，
-        // 不需要 GO 侧主动邀约；实测 GO 主动 invite 只会让手机 peer 变 INVITED 并触发 WifiP2pService 「Unhandled message」。
-        // 要回退旧行为可在 carbit.cfg 写 invite=1。
-        if (cfg("invite", "0") == "1") {
-            startInviteLoop(info)
-        } else {
-            onLog("[Carbit/P2P] 不主动邀约（invite=0，等手机按二维码 name 自己 connect）")
-        }
+        // 只公告、不主动邀约：手机 CarWith 扫码后按二维码里的 name 自行 connect 入组。
+        // 实测 GO 主动 invite 只会让手机 peer 变 INVITED 并触发 WifiP2pService「Unhandled message」，
+        // 即使手机被系统拉进组也不会开启 CarWith 会话（缺二维码里的 name/ip/sn/huid）。
         return info
-    }
-
-    private fun cfg(key: String, def: String): String =
-        runCatching {
-            CarbitSessionServer.readCfg(context)[key]?.firstOrNull()
-        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: def
-
-    @Volatile
-    private var inviteRunning = false
-    @Volatile
-    private var inviteThread: Thread? = null
-    @Volatile
-    private var inviteGen = 0
-
-    /**
-     * 车机当 GO 的同时主动邀约：手机扫完码只会「扫描 peer 等匹配」，
-     * 它自己的 `qrDeviceName` 常常是空的，所以由 GO 侧发 invitation 把手机拉进组。
-     */
-    private fun startInviteLoop(info: P2pGroupInfo) {
-        if (inviteRunning) return
-        inviteRunning = true
-        val gen = ++inviteGen
-        val t = Thread({
-            var n = 0
-            while (inviteRunning && gen == inviteGen) {
-                n++
-                val sent = runCatching { invitePeerToGroup() }.getOrDefault(false)
-                if (sent) onLog("[Carbit/P2P] 第 $n 轮已向手机发出入组邀约")
-                // 组里已有客户端就停：requestGroupInfo.clientList 非空
-                if (runCatching { p2pClientCount() }.getOrDefault(0) > 0) {
-                    onLog("[Carbit/P2P] 手机已入组（客户端数>0），停止邀约")
-                    break
-                }
-                try {
-                    Thread.sleep(if (sent) 2000 else 3500)
-                } catch (_: InterruptedException) {
-                    break
-                }
-            }
-            onLog("[Carbit/P2P] 邀约线程退出（${info.deviceName}）")
-        }, "CarbitP2pInvite")
-        t.isDaemon = true
-        inviteThread = t
-        t.start()
     }
 
     @Volatile
@@ -467,6 +413,14 @@ class CarbitP2pGo(
     fun requestP2pSelfName() {
         val mgr = p2pManager ?: return
         val ch = p2pChannel ?: return
+        // requestDeviceInfo 是 API 29 才有的：安卓 5-9 上调用只会抛 NoSuchMethodError，白等 3 秒。
+        // 这些版本 P2P 设备名就是上面反射 setDeviceName 设置的名字，直接按设备名回填。
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            val fallback = deviceName()
+            if (p2pSelfName.isNullOrBlank()) p2pSelfName = fallback
+            onLog("[Carbit/P2P] API ${android.os.Build.VERSION.SDK_INT} 无 requestDeviceInfo，本机 P2P 名按设置值取 $fallback")
+            return
+        }
         runCatching {
             @SuppressLint("MissingPermission")
             mgr.requestDeviceInfo(ch) { dev ->
@@ -559,249 +513,32 @@ class CarbitP2pGo(
         }.onFailure { onLog("[Carbit/P2P] removeGroup 异常（$reason）${it.javaClass.simpleName}") }
     }
 
+    /**
+     * 异步查询当前 GO 组里的手机客户端数（投屏中用来发现手机被系统断开）。
+     * 回调在主线程：>0 有客户端；0 组在但客户端列表为空；-1 拿不到组信息（无权限/无组/超时）。
+     */
+    fun requestClientCount(cb: (Int) -> Unit) {
+        val mgr = p2pManager
+        val ch = p2pChannel
+        if (mgr == null || ch == null) { cb(-1); return }
+        val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finish(v: Int) { if (delivered.compareAndSet(false, true)) cb(v) }
+        runCatching {
+            mgr.requestGroupInfo(ch) { grp ->
+                if (grp == null) finish(-1) else finish(grp.clientList?.size ?: 0)
+            }
+        }.onFailure { finish(-1) }
+        mainHandler.postDelayed({ finish(-1) }, 1200L)
+    }
+
     /** 停掉当前 GO 组并清状态（切热点/切频段/退出界面时调用） */
     fun releaseGroup(reason: String = "release") {
         runGen++
         keepAliveRunning = false
         keepAliveGen++
         keepAliveThread = null
-        inviteRunning = false
-        inviteGen++
-        inviteThread = null
         removeGroupQuiet(reason)
         markP2pGroupLost(reason)
-    }
-
-    /** GO 主动邀约对端入组（默认不走，cfg invite=1 才启用）。 */
-    @SuppressLint("MissingPermission")
-    fun invitePeerToGroup(waitPeersMs: Long = 4000): Boolean {
-        val mgr = p2pManager ?: runCatching {
-            context.applicationContext.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
-        }.getOrNull()?.also { p2pManager = it } ?: return false
-        val ch = p2pChannel ?: runCatching {
-            mgr.initialize(context.applicationContext, Looper.getMainLooper(), null)
-        }.getOrNull()?.also { p2pChannel = it } ?: return false
-
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val peers = ArrayList<android.net.wifi.p2p.WifiP2pDevice>()
-        runCatching {
-            mgr.requestPeers(ch) { list ->
-                list?.deviceList?.forEach { d ->
-                    if (!d.deviceAddress.isNullOrBlank()) peers.add(d)
-                }
-                latch.countDown()
-            }
-        }.onFailure { latch.countDown() }
-        runCatching { latch.await(waitPeersMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
-
-        if (peers.isEmpty()) {
-            onLog("[Carbit/P2P] Wi-Fi P2P 邀约：peers 为空，重新 discover")
-            runCatching { mgr.discoverPeers(ch, null) }
-            return false
-        }
-        onLog("[Carbit/P2P] Wi-Fi P2P 邀约候选 peers=${peers.joinToString { "${it.deviceName}/${it.deviceAddress}" }}")
-
-        for (dev in peers) {
-            val okFlag = java.util.concurrent.atomic.AtomicBoolean(false)
-            val okLatch = java.util.concurrent.CountDownLatch(1)
-            val cfg = WifiP2pConfig().apply {
-                deviceAddress = dev.deviceAddress
-                @Suppress("DEPRECATION")
-                groupOwnerIntent = 15
-            }
-            runCatching {
-                mgr.connect(ch, cfg, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() {
-                        okFlag.set(true)
-                        okLatch.countDown()
-                        onLog("[Carbit/P2P] Wi-Fi P2P 邀约已发出 -> ${dev.deviceAddress} (${dev.deviceName})")
-                    }
-
-                    override fun onFailure(reason: Int) {
-                        okLatch.countDown()
-                        onLog("[Carbit/P2P] Wi-Fi P2P 邀约失败 ${dev.deviceAddress} (${dev.deviceName}) reason=$reason")
-                    }
-                })
-            }.onFailure { okLatch.countDown() }
-            runCatching { okLatch.await(3000, java.util.concurrent.TimeUnit.MILLISECONDS) }
-            if (okFlag.get()) return true
-        }
-        return false
-    }
-
-    /** 当前 GO 组里的客户端数（0 表示手机还没入组） */
-    @SuppressLint("MissingPermission")
-    fun p2pClientCount(timeoutMs: Long = 2500): Int {
-        val mgr = p2pManager ?: return 0
-        val ch = p2pChannel ?: return 0
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val cnt = java.util.concurrent.atomic.AtomicInteger(0)
-        runCatching {
-            mgr.requestGroupInfo(ch) { grp ->
-                val n = grp?.clientList?.size ?: 0
-                if (n > 0) {
-                    cnt.set(n)
-                    grp?.clientList?.forEach { c ->
-                        onLog("[Carbit/P2P] Wi-Fi P2P 客户端已入组：${c.deviceAddress} (${c.deviceName})")
-                    }
-                }
-                latch.countDown()
-            }
-        }.onFailure { latch.countDown() }
-        runCatching { latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
-        return cnt.get()
-    }
-
-    /** 已建立投屏会话时调用：把当前组内客户端的 P2P MAC 记为“最近连接过的设备”，并清除上次邀约失败标记 */
-    fun rememberCurrentClientAsync() {
-        val mgr = p2pManager
-        val ch = p2pChannel
-        if (mgr == null || ch == null) {
-            onLog("[Carbit/P2P] WARN 记录最近连接设备失败：p2pManager=${p2pManager != null} channel=${p2pChannel != null}")
-            return
-        }
-        onLog("[Carbit/P2P] 记录最近连接设备：查询 GO 组客户端…")
-        var saved = false
-        var fallbackStarted = false
-        fun runFallback(reason: String) {
-            if (saved || fallbackStarted) return
-            fallbackStarted = true
-            onLog("[Carbit/P2P] 记录最近连接设备：$reason，改用 requestPeers/系统白名单兜底")
-            runCatching {
-                mgr.requestPeers(ch) { p ->
-                    val list = p?.deviceList?.toList().orEmpty()
-                    onLog("[Carbit/P2P] requestPeers 返回 peers=${list.joinToString { "${it.deviceAddress}/${it.deviceName}/status=${it.status}" }}")
-                    val accept = runCatching {
-                        android.provider.Settings.System.getString(context.contentResolver, "wifi_p2p_accept_mac")
-                    }.getOrNull()?.trim().orEmpty()
-                    val dev = list.firstOrNull { it.deviceAddress.equals(accept, true) }
-                        ?: list.firstOrNull { it.status == android.net.wifi.p2p.WifiP2pDevice.CONNECTED }
-                    val addr = dev?.deviceAddress?.trim().orEmpty().ifBlank { accept }
-                    if (addr.isNotBlank() && addr.contains(":")) {
-                        saveRecentPeer(addr, dev?.deviceName ?: "recent-phone")
-                        saved = true
-                    } else {
-                        onLog("[Carbit/P2P] 记录最近连接设备失败：peers 中无已连接设备，MIUI 白名单也为空")
-                    }
-                }
-            }.onFailure { onLog("[Carbit/P2P] requestPeers 兜底异常 ${it.javaClass.simpleName}: ${it.message}") }
-            mainHandler.postDelayed({
-                if (saved) return@postDelayed
-                val accept = runCatching {
-                    android.provider.Settings.System.getString(context.contentResolver, "wifi_p2p_accept_mac")
-                }.getOrNull()?.trim().orEmpty()
-                onLog("[Carbit/P2P] 最近连接设备兜底：MIUI wifi_p2p_accept_mac='$accept'")
-                if (accept.isNotBlank() && accept.contains(":")) {
-                    saveRecentPeer(accept, "miui-accept-mac")
-                    saved = true
-                }
-            }, 1200L)
-        }
-        runCatching {
-            mgr.requestGroupInfo(ch) { grp ->
-                val clients = grp?.clientList?.toList().orEmpty()
-                onLog("[Carbit/P2P] requestGroupInfo grp=${grp?.networkName} owner=${grp?.isGroupOwner} clients=${clients.joinToString { "${it.deviceAddress}/${it.deviceName}" }}")
-                val c = clients.firstOrNull()
-                val addr = c?.deviceAddress?.trim().orEmpty()
-                if (addr.isNotBlank()) {
-                    saveRecentPeer(addr, c?.deviceName.orEmpty())
-                    saved = true
-                } else {
-                    runFallback("clientList 为空")
-                }
-            }
-        }.onFailure { onLog("[Carbit/P2P] requestGroupInfo 异常 ${it.javaClass.simpleName}: ${it.message}"); runFallback("调用异常") }
-        mainHandler.postDelayed({ if (!saved) runFallback("callback 超时未返回") }, 1500L)
-    }
-
-    private fun saveRecentPeer(addr: String, name: String) {
-        p2pPrefs().edit()
-            .putString(KEY_LAST_PEER_MAC, addr)
-            .remove(KEY_RECENT_INVITE_FAILED_MAC)
-            .apply()
-        onLog("[Carbit/P2P] 已记住最近连接设备：$addr ($name)")
-    }
-
-    private fun requestPeersList(waitMs: Long): ArrayList<android.net.wifi.p2p.WifiP2pDevice> {
-        val mgr = p2pManager ?: return ArrayList()
-        val ch = p2pChannel ?: return ArrayList()
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val list = ArrayList<android.net.wifi.p2p.WifiP2pDevice>()
-        runCatching {
-            mgr.requestPeers(ch) { p ->
-                p?.deviceList?.forEach { d ->
-                    if (!d.deviceAddress.isNullOrBlank()) list.add(d)
-                }
-                latch.countDown()
-            }
-        }.onFailure { latch.countDown() }
-        runCatching { latch.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
-        return list
-    }
-
-    /**
-     * 针对“最近连接过的设备”尝试一次主动邀约：
-     *  - 只对 last_peer_mac 发起，不向其他陌生 peer 发；
-     *  - 一旦开始尝试就记录该 MAC（无论成功失败），失败后本轮不再重复邀约；
-     *  - 下次真正连上后 rememberCurrentClientAsync() 会清掉失败标记。
-     */
-    @SuppressLint("MissingPermission")
-    fun inviteRecentPeerOnce(): Boolean {
-        val prefs = p2pPrefs()
-        val mac = prefs.getString(KEY_LAST_PEER_MAC, "")?.trim().orEmpty()
-        if (mac.isBlank()) {
-            onLog("[Carbit/P2P] 没有最近连接设备记录，跳过主动邀约")
-            return false
-        }
-        val failed = prefs.getString(KEY_RECENT_INVITE_FAILED_MAC, "")?.trim().orEmpty()
-        if (failed.equals(mac, ignoreCase = true)) {
-            onLog("[Carbit/P2P] 最近设备 $mac 上次主动邀约已失败，不再重复邀约")
-            return false
-        }
-        if (runCatching { p2pClientCount(800) }.getOrDefault(0) > 0) {
-            onLog("[Carbit/P2P] 组内已有客户端，无需主动邀约")
-            return false
-        }
-        val mgr = p2pManager ?: return false
-        val ch = p2pChannel ?: return false
-        // 先标记已尝试，保证失败后不再重复
-        prefs.edit().putString(KEY_RECENT_INVITE_FAILED_MAC, mac).apply()
-        var peers = requestPeersList(1500)
-        var target = peers.firstOrNull { it.deviceAddress.equals(mac, ignoreCase = true) }
-        if (target == null) {
-            onLog("[Carbit/P2P] 最近设备 $mac 不在 peers，discover 后再找一次")
-            runCatching { mgr.discoverPeers(ch, null) }
-            try { Thread.sleep(2500) } catch (_: InterruptedException) {}
-            peers = requestPeersList(2000)
-            target = peers.firstOrNull { it.deviceAddress.equals(mac, ignoreCase = true) }
-        }
-        if (target == null) {
-            onLog("[Carbit/P2P] 主动邀约失败：未发现最近设备 $mac，之后不再重复邀约")
-            return false
-        }
-        val okFlag = java.util.concurrent.atomic.AtomicBoolean(false)
-        val okLatch = java.util.concurrent.CountDownLatch(1)
-        val cfg = WifiP2pConfig().apply {
-            deviceAddress = target.deviceAddress
-            @Suppress("DEPRECATION")
-            groupOwnerIntent = 15
-        }
-        runCatching {
-            mgr.connect(ch, cfg, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() {
-                    okFlag.set(true)
-                    okLatch.countDown()
-                    onLog("[Carbit/P2P] 已向最近设备发出主动邀约 -> ${target.deviceAddress} (${target.deviceName})")
-                }
-
-                override fun onFailure(reason: Int) {
-                    okLatch.countDown()
-                    onLog("[Carbit/P2P] 主动邀约失败 ${target.deviceAddress} (${target.deviceName}) reason=$reason，之后不再重复邀约")
-                }
-            })
-        }.onFailure { okLatch.countDown() }
-        runCatching { okLatch.await(3000, java.util.concurrent.TimeUnit.MILLISECONDS) }
-        return okFlag.get()
     }
 
     /** P2P 网卡（p2p0）地址；GO 通常是 192.168.49.1 */

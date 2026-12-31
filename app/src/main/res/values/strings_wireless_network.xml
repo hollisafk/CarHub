@@ -13,7 +13,7 @@
     <string name="settings_wireless_mode_car">车机自带热点</string>
     <string name="settings_wireless_mode_hotspot_text">手机连车机开的热点，车机原来连的 WiFi 会断开</string>
     <string name="settings_wireless_mode_direct_text">车机和手机直接连，车机原来的 WiFi 不用断开</string>
-    <string name="settings_wireless_mode_car_text">用车机系统设置里开的热点，OpenHC 不开热点</string>
+    <string name="settings_wireless_mode_car_text">用车机系统设置里开的热点，CarHub 不开热点</string>
     <string name="settings_wireless_mode_hint">下次无线连接生效。车机开热点：安卓 4.x～7.x 上不一定开得起来。5 GHz 直连：车机 WiFi 要开着，连不连网络都行。车机自带热点：先在车机设置里把热点打开。</string>
     <string name="settings_wireless_mode_direct_note">车机 WiFi 要开着。连不上就换回「车机开热点」。</string>
     <string name="settings_wireless_mode_car_note">填车机热点设置里的名称、密码和频段，热点要开着。</string>

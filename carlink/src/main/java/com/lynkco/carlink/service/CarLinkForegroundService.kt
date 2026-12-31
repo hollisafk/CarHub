@@ -1,21 +1,32 @@
 package com.lynkco.carlink.service
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import com.lynkco.carlink.LynkcoCarLinkApp
 import com.lynkco.carlink.ui.MainActivity
+import io.github.gcbond.openhc.common.CarHubForegroundService
 
-class CarLinkForegroundService : Service() {
+/**
+ * CarLink 前台服务：通知渠道、PendingIntent 与前台类型统一走 [CarHubForegroundService]，
+ * 这里只管唤醒接收器与 CarLink 栈的启停。
+ */
+class CarLinkForegroundService : CarHubForegroundService() {
+
+    override val channelId: String = CHANNEL_ID
+    override val channelName: String = "Lynk&Co CarLink 服务"
+    override val notificationId: Int = NOTIF_ID
+    override val notificationIcon: Int = android.R.drawable.stat_sys_data_bluetooth
+
+    override fun notificationContent(): Pair<String, String> =
+        "Lynk&Co CarLink 运行中" to "无线互联与仪表地图投屏服务已就绪"
+
+    override fun notificationIntent(): PendingIntent =
+        CarHubForegroundService.contentIntent(this, MainActivity::class.java)
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -29,18 +40,9 @@ class CarLinkForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        // 合并包的 targetSdk 是 36：安卓 14 起前台服务必须带类型，否则 startForeground 直接抛
-        // MissingForegroundServiceTypeException。这台服务干的是蓝牙 + Wi-Fi 直连，归 connectedDevice，
-        // 清单里也写了 android:foregroundServiceType="connectedDevice"。低版本仍用两参重载。
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIF_ID,
-                notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-            )
-        } else {
-            startForeground(NOTIF_ID, notification)
+        if (!enterForeground()) {
+            stopSelf()
+            return
         }
         val app = LynkcoCarLinkApp.app
         app.clusterController.startMonitoring()
@@ -71,35 +73,6 @@ class CarLinkForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun buildNotification(): Notification {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                CHANNEL_ID,
-                "Lynk&Co CarLink 服务",
-                NotificationManager.IMPORTANCE_LOW,
-            )
-            nm.createNotificationChannel(ch)
-        }
-        // 合并包的 targetSdk 是 36，安卓 12 起建 PendingIntent 必须显式声明可变性，否则服务一建就崩。
-        // 这个通知只是「点回本应用」，不需要可变，用 FLAG_IMMUTABLE（安卓 6.0 起才有该常量）。
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-        val pi = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            flags,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Lynk&Co CarLink 运行中")
-            .setContentText("无线互联与仪表地图投屏服务已就绪")
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentIntent(pi)
-            .setOngoing(true)
-            .build()
-    }
 
     companion object {
         private const val CHANNEL_ID = "lynkco_carlink_service"

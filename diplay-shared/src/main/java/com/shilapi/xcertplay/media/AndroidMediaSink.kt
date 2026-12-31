@@ -145,6 +145,9 @@ class AndroidMediaSink(
 
     private val mediaStallLatch = AtomicBoolean(false)
 
+    fun hasReceivedVideoData(): Boolean =
+        videoDecoders.values.any { it.lastArrivalNanos() != 0L }
+
     @Volatile private var mediaStallVideoLastNs = 0L
     @Volatile private var mediaStallVideoSeen = false
     private val mediaStallMonitor = Thread({

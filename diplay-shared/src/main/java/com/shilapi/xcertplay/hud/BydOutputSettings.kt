@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.hud
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 
@@ -16,5 +17,5 @@ object BydOutputSettings {
     private fun installed(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = CarHubPrefs.of(context, PREFS)
 }

@@ -39,6 +39,9 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+        // 权限唯一真值在 app/src/main/AndroidManifest.xml，库模块单独 lint 时看不到合并结果；
+        // 完整权限检查由 app 的 lint 负责。
+        disable += "MissingPermission"
     }
 }
 

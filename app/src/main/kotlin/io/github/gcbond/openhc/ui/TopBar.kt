@@ -9,8 +9,7 @@ import io.github.gcbond.openhc.BuildConfig
 import io.github.gcbond.openhc.common.HubChrome
 import io.github.gcbond.openhc.common.HubNav
 
-// 页面顶上的顶栏：左边 [start]，右边 [end]，正中是深浅色切换（宽度不够时挪到右边那组前面）。
-// 和 main 分支的 TopBar 一致，只是换成普通 View。
+// HiCar 页面顶栏：左边 [start]，右边 [end]，主题胶囊与「‹ 首页」统一走公共 [HubChrome] / [HubNav]。
 
 /** 顶栏宽到这个值才把深浅色切换摆在正中（两边各留得下标题和按钮）。 */
 private const val TOP_BAR_CENTERED_MIN = 720f
@@ -27,7 +26,7 @@ internal fun topBar(
 ): LinearLayout {
     val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
     // 合并版：左边先挂一个「‹ 首页」，进 HiCar 之后不用靠物理返回键才能回入口页。
-    // 深浅色切换在合并版里照样保留：写入的是三处共用的 ThemePrefs，入口页和 CarPlay 侧跟着一起变。
+    // 深浅色切换在合并版里照样保留：写入的是四端共用的 ThemePrefs，其余三端跟着一起变。
     val merged = BuildConfig.MERGED_BUILD
     val startAll = if (merged) listOf<View>(HubNav.backChip(context, compact = widthDp < 640f)) + start else start
     return if (widthDp >= TOP_BAR_CENTERED_MIN) {
@@ -38,14 +37,20 @@ internal fun topBar(
         }
         val left = context.row().apply { startAll.forEach { addView(it) } }
         val right = context.row().apply {
-            // 合并版：切换放进右边那组的最前面，别摆在正中跟右侧 logo 挤在一起。
+            // 占满右半段，组内控件靠最右排：齿轮设置始终贴着右边缘。
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            // 合并版：切换放进右边那组的最前面，卡片自带的宽高（如设置齿轮 44×44 胶囊）原样保留。
             if (merged) addView(themeToggle(context, onToggleTheme), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { rightMargin = context.dp(14f) })
             end.forEachIndexed { index, view ->
-                addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (index > 0) leftMargin = context.dp(12f)
-                })
+                val own = view.layoutParams
+                val lp = LinearLayout.LayoutParams(
+                    own?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT,
+                    own?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                if (index > 0) lp.leftMargin = context.dp(12f)
+                addView(view, lp)
             }
         }
         outer.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -67,9 +72,13 @@ internal fun topBar(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { leftMargin = context.dp(8f); rightMargin = context.dp(8f) })
         end.forEachIndexed { index, view ->
-            outer.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                if (index > 0) leftMargin = context.dp(8f)
-            })
+            val own = view.layoutParams
+            val lp = LinearLayout.LayoutParams(
+                own?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT,
+                own?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            if (index > 0) lp.leftMargin = context.dp(8f)
+            outer.addView(view, lp)
         }
         outer
     }

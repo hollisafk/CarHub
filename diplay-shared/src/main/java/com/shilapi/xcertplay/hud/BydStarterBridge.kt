@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.hud
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import java.net.Socket
@@ -26,7 +27,7 @@ object BydStarterBridge {
 
     @Synchronized fun initialize(context: Context) {
         if (context.packageName !in setOf("com.andrerinas.headunitrevived.bydhudtest", "com.shihab.diplay.hudtest") || started) return
-        val saved = context.getSharedPreferences("hud_starter", Context.MODE_PRIVATE).getString("token", null)
+        val saved = CarHubPrefs.of(context, "hud_starter").getString("token", null)
         token = decodeToken(saved)
         started = true
         Executors.newSingleThreadScheduledExecutor { task ->
@@ -37,7 +38,7 @@ object BydStarterBridge {
     @Synchronized fun configure(context: Context, secret: String) {
         check(context.packageName in setOf("com.andrerinas.headunitrevived.bydhudtest", "com.shihab.diplay.hudtest"))
         val parsed = requireNotNull(decodeToken(secret)) { "Invalid starter token" }
-        context.getSharedPreferences("hud_starter", Context.MODE_PRIVATE).edit().putString("token", secret).apply()
+        CarHubPrefs.of(context, "hud_starter").edit().putString("token", secret).apply()
         initialize(context)
         token = parsed
         Log.i(TAG, "Temporary starter credentials received")

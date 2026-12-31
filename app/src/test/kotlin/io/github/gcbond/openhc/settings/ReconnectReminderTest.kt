@@ -55,6 +55,23 @@ class ReconnectReminderTest {
     }
 
     @Test
+    fun appliedImmediatelyItemsSkipped() {
+        // 手填蓝牙地址改完已经让等待中的连接重开，离开设置页就不再提醒「重新连接」。
+        val before = snapshot(PendingSetting.BLUETOOTH_ADDRESS to "AA:BB:CC:DD:EE:01")
+        val after = snapshot(PendingSetting.BLUETOOTH_ADDRESS to "11:22:33:44:55:66")
+        assertTrue(
+            ReconnectReminder.changed(
+                before, after, wiredActive = true, wirelessActive = true,
+                appliedImmediately = setOf(PendingSetting.BLUETOOTH_ADDRESS),
+            ).isEmpty(),
+        )
+        assertEquals(
+            listOf(PendingSetting.BLUETOOTH_ADDRESS),
+            ReconnectReminder.changed(before, after, wiredActive = true, wirelessActive = true),
+        )
+    }
+
+    @Test
     fun replugRequiredDoesNotUseOldSettings() {
         // 要拔线重插的那一下会重新开始、重新读设置，不算「还在用旧设置」。
         assertFalse(ReconnectReminder.wiredUsesOldSettings(Phase.REPLUG_REQUIRED))

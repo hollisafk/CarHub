@@ -26,10 +26,11 @@ object HubNav {
      * 回入口页。入口页本来就在栈里，用 CLEAR_TOP | SINGLE_TOP 把中间的页面弹掉并复用原来那个 HubActivity，
      * 不会重复创建、也不会把车主的入口页重建一遍。
      */
-    fun goHub(context: Context) {
+    fun goHub(context: Context, target: String? = null) {
         val intent = Intent().apply {
             component = ComponentName(context.packageName, HUB_CLASS)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (target != null) putExtra(HubSettings.EXTRA_TARGET, target)
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
@@ -41,7 +42,7 @@ object HubNav {
     }
 
     /**
-     * 顶栏用的「‹ 首页」小胶囊，三端共用同一套样式（与入口页设置页左上角一致）。
+     * 顶栏用的「‹ 首页」小胶囊，四端共用同一套样式（与入口页设置页左上角一致）。
      *
      * @param onClick 不传时默认调用 [goHub]；入口页内部切页可传自己的回调。
      */

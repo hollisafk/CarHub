@@ -1,10 +1,11 @@
 package com.shilapi.xcertplay.network
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import java.util.UUID
 
 internal class P2pConfigurationMemory(context: Context) {
-    private val prefs = context.getSharedPreferences("carplay_wifi_p2p_success", Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context, "carplay_wifi_p2p_success")
     data class Record(val encoded: String, val request: P2pCreationRequest, val stationMHz: Int?)
 
     fun read(): Record? = runCatching {

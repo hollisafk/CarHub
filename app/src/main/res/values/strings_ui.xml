@@ -45,7 +45,7 @@
     <string name="settings_log_open">查看连接日志</string>
     <string name="settings_log_summary">连不上、没声音、中途断开时，把这份日志发出来就能定位</string>
     <string name="settings_log_export">导出日志</string>
-    <string name="settings_log_export_summary">直接存到 /sdcard/OpenHC/，不弹任何界面，一步到位</string>
+    <string name="settings_log_export_summary">直接存到 /sdcard/CarHub/，不弹任何界面，一步到位</string>
     <string name="settings_log_save_as">另存到指定目录</string>
     <string name="settings_log_save_as_summary">自己挑存到哪儿：插了 U 盘可以选 U 盘，车机的「下载」里看不到文件时也能用</string>
     <string name="settings_log_save_as_unavailable">车机上找不到能写的目录，只能用上面的「导出日志」</string>
@@ -63,7 +63,7 @@
     <string name="settings_bluetooth_test_summary">无线连接一开始就失败时，先点这个看车机给不给开蓝牙监听</string>
     <string name="log_share">分享</string>
     <string name="log_share_failed">没有可用来分享的应用</string>
-    <string name="log_share_subject">OpenHC 连接日志</string>
+    <string name="log_share_subject">CarHub 连接日志</string>
     <string name="log_export">导出到文件夹</string>
     <string name="log_export_done">已导出到 %1$s</string>
     <string name="log_export_cancelled">没有选保存位置，日志没导出</string>

@@ -1,4 +1,5 @@
 package com.carhub.easyconn.ui
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.Manifest
 import android.app.Activity
@@ -13,7 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
@@ -38,12 +38,12 @@ import com.carhub.easyconn.HotspotCredentials
 import com.carhub.easyconn.HotspotState
 import com.carhub.easyconn.P2pGroupInfo
 import io.github.gcbond.openhc.common.Brand
+import io.github.gcbond.openhc.common.CarHubLog
 import io.github.gcbond.openhc.common.HubChrome
 import io.github.gcbond.openhc.common.HubNav
+import io.github.gcbond.openhc.common.HubSettings
 import io.github.gcbond.openhc.common.ThemePrefs
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -69,10 +69,12 @@ class EasyConnActivity : Activity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val logs = ArrayDeque<String>(160)
-    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     private var manager: EasyConnManager? = null
     private var flowStarted = false
+    /** 上一端交接收尾时，startFlow 的延后重试标记与等待上限。 */
+    private var handoffRetryScheduled = false
+    private var handoffWaitDeadline = 0L
     private var renderedDark = true
 
     /** 当前模式：扫码 / 热点 */
@@ -93,6 +95,10 @@ class EasyConnActivity : Activity() {
     @Volatile
     private var p2pGen = 0
     private var logsExpanded = false
+    private var settingsShown = false
+
+    /** 日志刷新合并：同一帧内多次 appendLog 只发一次主线程刷新。 */
+    private val logRenderScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private lateinit var scrollView: ScrollView
     private lateinit var contentHost: LinearLayout
@@ -111,7 +117,6 @@ class EasyConnActivity : Activity() {
     private var surfaceReady: Surface? = null
     private var videoDecoder: EasyConnVideoDecoder? = null
     private var castShown = false
-    private var peerRemembered = false
 
     /** 最新一帧 JPEG：读线程只投递，解码线程只取最新帧，避免 10920 socket 被解码阻塞 */
     private val latestJpeg = AtomicReference<ByteArray?>(null)
@@ -148,11 +153,54 @@ class EasyConnActivity : Activity() {
     /** 手机断开后在宽限期内没有新投屏数据，就退出投屏画面并恢复到扫码页 */
     private val returnToQrRunnable = Runnable { recoverToQrPage() }
 
+    /** 投屏中轮询 P2P 组客户端数：手机被 Wi-Fi 断开时 TCP 可能不发 FIN，链路层先看出来能更快回扫码页 */
+    private var p2pPollGen = 0
+    private var p2pSeenClient = false
+    private var p2pMissingCount = 0
+    private val p2pClientWatch = object : Runnable {
+        override fun run() {
+            if (activityGone()) return
+            if (!castShown && !castSurfaceShown) return
+            val gen = p2pPollGen
+            manager?.requestP2pClientCount { n ->
+                if (gen != p2pPollGen || activityGone()) return@requestP2pClientCount
+                if (!castShown && !castSurfaceShown) return@requestP2pClientCount
+                if (n > 0) {
+                    p2pSeenClient = true
+                    p2pMissingCount = 0
+                } else if (n == 0 && p2pSeenClient) {
+                    // 只在「本会话确实见过客户端」时才信 0，避免无定位权限时 clientList 恒空误杀
+                    p2pMissingCount++
+                    if (p2pMissingCount >= 2) {
+                        p2pMissingCount = 0
+                        appendLog("[Carbit] P2P 组内已无手机客户端（连续 2 次），主动结束会话")
+                        manager?.abortSession("p2p-client-gone")
+                    }
+                }
+            }
+            if (!activityGone() && (castShown || castSurfaceShown)) mainHandler.postDelayed(this, 2000L)
+        }
+    }
+
+    /** 进入投屏画面后启动 P2P 客户端轮询（重置代数，让旧回调失效） */
+    private fun startP2pClientWatch() {
+        p2pPollGen++
+        p2pMissingCount = 0
+        mainHandler.removeCallbacks(p2pClientWatch)
+        mainHandler.postDelayed(p2pClientWatch, 2500L)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.load(this)
         renderedDark = ThemePrefs.dark
-        p2pBand = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_BAND, "24") ?: "24"
+        p2pBand = CarHubPrefs.of(this, PREFS).getString(KEY_BAND, "24") ?: "24"
+        settingsShown = HubSettings.requested(intent) == HubSettings.EASYCONN
         super.onCreate(savedInstanceState)
+        // 本页 onCreate 就会拉起亿连管理器（P2P / 热点 / 蓝牙握手）：先拿到无线资源使用权，
+        // 把上一端真停掉再开始，别两边同时占着 Wi-Fi 和系统蓝牙。
+        io.github.gcbond.openhc.common.WirelessResourceHub.acquire(
+            io.github.gcbond.openhc.common.WirelessResourceHub.EASYCONN,
+        )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         ensurePermissionsThenStart()
@@ -160,6 +208,11 @@ class EasyConnActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 无线资源（热点 / P2P / 系统蓝牙广播 / 无线会话）四端共用一份：进亿连先拿到使用权，
+        // 顺带把 HiCar / CarPlay / CarLink 那侧真停掉，别两边同时占着 Wi-Fi 和蓝牙。
+        io.github.gcbond.openhc.common.WirelessResourceHub.acquire(
+            io.github.gcbond.openhc.common.WirelessResourceHub.EASYCONN,
+        )
         if (!castShown && ThemePrefs.load(this) != renderedDark) {
             renderedDark = ThemePrefs.dark
             rebuildUi()
@@ -179,6 +232,10 @@ class EasyConnActivity : Activity() {
             audioPlayer = null
             runCatching { manager?.stop() }
             manager = null
+            EasyConnManager.activeStop = null
+            io.github.gcbond.openhc.common.WirelessResourceHub.shutdown(
+                io.github.gcbond.openhc.common.WirelessResourceHub.EASYCONN,
+            )
             mainHandler.removeCallbacksAndMessages(null)
         }
         super.onDestroy()
@@ -206,7 +263,7 @@ class EasyConnActivity : Activity() {
             setPadding(dp(24), dp(18), dp(24), dp(18))
         }
 
-        // 顶栏：‹ 首页 + 标题 + 主题切换
+        // 顶栏：‹ 首页 + 标题 + 主题切换 + 设置齿轮（与 Hub / HiCar / CarPlay / CarLink 一致）
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -217,25 +274,41 @@ class EasyConnActivity : Activity() {
             setPadding(dp(14), 0, 0, 0)
         }
         titles.addView(TextView(this).apply {
-            text = "亿连"
+            text = if (settingsShown) "设置" else "亿连"
             setTextColor(Brand.Text)
             textSize = HubChrome.Type.Title
             typeface = Typeface.DEFAULT_BOLD
         })
         titles.addView(TextView(this).apply {
-            text = "无线连接 · 小米 CarWith / 亿连驾驶助手"
+            text = if (settingsShown) "亿连专属选项与公共入口" else "无线连接 · 小米 CarWith / 亿连驾驶助手"
             setTextColor(Brand.Sub)
             textSize = HubChrome.Type.Caption
             setPadding(0, dp(3), 0, 0)
         })
         head.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(HubChrome.themePill(this) {
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(HubChrome.themePill(this) {
             if (!castShown) {
                 renderedDark = ThemePrefs.dark
                 rebuildUi()
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { rightMargin = dp(10) })
+        actions.addView(HubChrome.settingsButton(this) {
+            if (!castShown) {
+                settingsShown = !settingsShown
+                rebuildUi()
+            }
+        })
+        head.addView(actions, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
         root.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val contentStartIndex = root.childCount
 
         root.addView(View(this).apply { setBackgroundColor(Brand.Line) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
@@ -403,9 +476,79 @@ class EasyConnActivity : Activity() {
             scrollView.visibility = View.VISIBLE
             castSurface.visibility = View.GONE
         }
+        if (settingsShown && !castShown) {
+            for (i in contentStartIndex until root.childCount) {
+                root.getChildAt(i).visibility = View.GONE
+            }
+            root.addView(easyConnSettingsCard(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) })
+        }
         setContentView(wrapper)
         updateTabs()
         updateLogViews()
+    }
+
+    /** 亿连设置：频段偏好 + 公共设置入口 + 版本信息，风格与 Hub 设置页一致。 */
+    private fun easyConnSettingsCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = HubChrome.rounded(Brand.Card, dp(16).toFloat(), Brand.Border)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        card.addView(TextView(this).apply {
+            text = "亿连设置"
+            setTextColor(Brand.Sub)
+            textSize = HubChrome.Type.Caption
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(this).apply {
+            text = "P2P 频段"
+            setTextColor(Brand.Text)
+            textSize = HubChrome.Type.Body
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(10), 0, 0)
+        })
+        val bandSeg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = HubChrome.rounded(Brand.SegmentBackground, dp(10).toFloat(), Brand.Border)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        bandSeg.addView(bandOption("2.4GHz 兼容", p2pBand != "5") { selectBand("24") },
+            LinearLayout.LayoutParams(0, dp(38), 1f))
+        bandSeg.addView(bandOption("5GHz 更快", p2pBand == "5") { selectBand("5") },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(4) })
+        card.addView(bandSeg, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) })
+        card.addView(TextView(this).apply {
+            text = "公共设置（外置蓝牙、主题、版本信息）"
+            setTextColor(Brand.Text)
+            textSize = HubChrome.Type.Body
+            typeface = Typeface.DEFAULT_BOLD
+            background = HubChrome.rounded(Brand.SegmentBackground, dp(10).toFloat(), Brand.Border)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                HubNav.goHub(this@EasyConnActivity, HubSettings.COMMON)
+            }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(14) })
+        val version = try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            "${info.versionName}（构建号 ${info.versionCode}）"
+        } catch (_: Throwable) {
+            "未知"
+        }
+        card.addView(TextView(this).apply {
+            text = "CarHub 合并版 · $version"
+            setTextColor(Brand.Sub)
+            textSize = HubChrome.Type.Caption
+            setPadding(0, dp(10), 0, 0)
+        })
+        return card
     }
 
     private fun deviceCard(): View {
@@ -974,7 +1117,7 @@ class EasyConnActivity : Activity() {
         }
         if (band == p2pBand && p2pInfo != null && p2pError == null) return
         p2pBand = band
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_BAND, band).apply()
+        CarHubPrefs.of(this, PREFS).edit().putString(KEY_BAND, band).apply()
         appendLog("[Carbit] 切换 Wi-Fi 直连频段 -> ${bandLabel(if (band == "5") 5745 else 2437)}")
         startP2pAsync(band, restart = true)
     }
@@ -1028,6 +1171,26 @@ class EasyConnActivity : Activity() {
 
     private fun startFlow() {
         if (flowStarted) return
+        // 上一端（CarPlay / CarLink / HiCar）的无线栈还在交接收尾：主线程上不阻塞，延后几十毫秒重试，
+        // 等它停稳再拉起亿连管理器（热点 / P2P / 蓝牙 SDP）；最多等 4 秒，超时照常启动。
+        if (io.github.gcbond.openhc.common.WirelessResourceHub.isHandoffPending(
+                io.github.gcbond.openhc.common.WirelessResourceHub.EASYCONN,
+            )
+        ) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (handoffWaitDeadline == 0L) handoffWaitDeadline = now + 4_000L
+            if (now < handoffWaitDeadline) {
+                if (!handoffRetryScheduled) {
+                    handoffRetryScheduled = true
+                    mainHandler.postDelayed({
+                        handoffRetryScheduled = false
+                        if (!isFinishing) startFlow()
+                    }, 80L)
+                }
+                return
+            }
+        }
+        handoffWaitDeadline = 0L
         flowStarted = true
         val player = com.carhub.easyconn.EasyConnAudioPlayer { appendLog(it) }
         audioPlayer = player
@@ -1044,6 +1207,8 @@ class EasyConnActivity : Activity() {
             onSessionStart = { onCastSessionStarted() },
         )
         manager = mgr
+        // 公共无线协调器从另一端切过来时，通过这个回调真的停掉本页的管理器（热点 / P2P / 蓝牙 / 会话）。
+        EasyConnManager.activeStop = { runCatching { mgr.stop() } }
         hotspotState = mgr.hotspotState
         startDecodeThread()
         Thread({
@@ -1123,7 +1288,7 @@ class EasyConnActivity : Activity() {
         }
     }
 
-    private fun startP2pAsync(band: String, restart: Boolean, inviteRecent: Boolean = true) {
+    private fun startP2pAsync(band: String, restart: Boolean) {
         val mgr = manager ?: return
         val gen = ++p2pGen
         p2pInfo = null
@@ -1172,23 +1337,26 @@ class EasyConnActivity : Activity() {
                 p2pStatusText = "等待手机扫码连接…（$actualBand）"
                 renderContent()
             }
-            if (inviteRecent && gen == p2pGen) {
-                // 最近连接过的手机：尝试主动邀约一次；失败标记持久化，之后不再重复
-                Thread({
-                    if (gen == p2pGen) runCatching { mgr.inviteRecentPeerOnce() }
-                }, "EasyConnRecentInvite").start()
-            }
         }, "EasyConnP2p").start()
     }
 
+    /** Activity 是否已在收尾：isDestroyed 是 API 17 才有的，安卓 4.1/4.2 直接调会 NoSuchMethodError。 */
+    private fun activityGone(): Boolean =
+        isFinishing || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed)
+
     private fun onCastSessionStarted() {
         mainHandler.removeCallbacks(returnToQrRunnable)
+        // 新一轮会话：重置 P2P 客户端观察状态并启动轮询（投屏中每 2s 查一次）
+        p2pPollGen++
+        p2pSeenClient = false
+        p2pMissingCount = 0
+        mainHandler.removeCallbacks(p2pClientWatch)
         appendLog("[Carbit] 手机已发起新会话，取消回扫码延时")
     }
 
     private fun onCastSessionEnded() {
         ui {
-            if (isFinishing || isDestroyed) return@ui
+            if (activityGone()) return@ui
             if (!castShown && !castSurfaceShown) return@ui
             mainHandler.removeCallbacks(returnToQrRunnable)
             mainHandler.postDelayed(returnToQrRunnable, 1200L)
@@ -1197,12 +1365,15 @@ class EasyConnActivity : Activity() {
 
     /** 断开后恢复到亿连扫码页：清掉投屏 Surface / 解码器 / 音频，重建二维码并等待下次扫码 */
     private fun recoverToQrPage() {
-        if (isFinishing || isDestroyed) return
+        if (activityGone()) return
         if (!castShown && !castSurfaceShown) return
         appendLog("[Carbit] 断开连接，自动恢复到扫码界面")
+        p2pPollGen++
+        mainHandler.removeCallbacks(p2pClientWatch)
+        p2pSeenClient = false
+        p2pMissingCount = 0
         castShown = false
         castSurfaceShown = false
-        peerRemembered = false
         frameW = 0
         frameH = 0
         latestJpeg.set(null)
@@ -1243,13 +1414,6 @@ class EasyConnActivity : Activity() {
         synchronized(decodeLock) { decodeLock.notifyAll() }
     }
 
-    /** 投屏首帧出现时记住手机 P2P MAC，供断开回扫码页时做一次主动邀约 */
-    private fun notePeerForReconnect() {
-        if (peerRemembered) return
-        peerRemembered = true
-        manager?.rememberCurrentP2pPeer()
-    }
-
     /** H.264 包回调（10920 读线程）：创建硬解器并喂包；Surface 未就绪时解码器内部先排队 */
     private fun onVideoPacket(packet: ByteArray) {
         if (!castSurfaceShown) {
@@ -1257,7 +1421,7 @@ class EasyConnActivity : Activity() {
                 if (!castSurfaceShown) {
                     castSurfaceShown = true
                     castShown = true
-                    notePeerForReconnect()
+                    startP2pClientWatch()
                     castSurface.visibility = View.VISIBLE
                     castImage.visibility = View.GONE
                     if (::scrollView.isInitialized) scrollView.visibility = View.GONE
@@ -1318,7 +1482,7 @@ class EasyConnActivity : Activity() {
                     if (!::castImage.isInitialized) return@ui
                     if (!castShown) {
                         castShown = true
-                        notePeerForReconnect()
+                        startP2pClientWatch()
                         if (::scrollView.isInitialized) scrollView.visibility = View.GONE
                         hideCastSystemUi()
                         appendLog("[Carbit/DATA] 首帧已解码 ${bmp.width}x${bmp.height}，切到投屏画面")
@@ -1553,20 +1717,40 @@ class EasyConnActivity : Activity() {
     }
 
     private fun appendLog(raw: String) {
-        Log.i(TAG, raw)
-        val line = "${timeFmt.format(Date())}  $raw"
+        if (CarHubLog.enabled) CarHubLog.i(CarHubLog.Endpoint.EasyConn, TAG, raw)
+        val line = "${CarHubLog.timestamp()}  $raw"
         synchronized(logs) {
             if (logs.size >= 150) logs.removeFirst()
             logs.addLast(line)
         }
-        ui { renderLogs() }
+        scheduleLogRender()
+    }
+
+    /** 日志刷新合并到主线程一帧一次，避免协议线程高频写日志时反复重设 150 行 TextView。 */
+    private fun scheduleLogRender() {
+        if (!logRenderScheduled.compareAndSet(false, true)) return
+        mainHandler.post {
+            logRenderScheduled.set(false)
+            renderLogs()
+        }
     }
 
     private fun renderLogs() {
         if (!::tvLogs.isInitialized) return
-        val last = synchronized(logs) { logs.lastOrNull() ?: "" }
+        // 折叠时只更新标题行预览，不重排整块日志（展开才做全量 setText 和滚动）。
+        val last: String
+        val full: String?
+        if (logsExpanded) {
+            synchronized(logs) {
+                last = logs.lastOrNull() ?: ""
+                full = logs.joinToString("\n")
+            }
+        } else {
+            last = synchronized(logs) { logs.lastOrNull() ?: "" }
+            full = null
+        }
         if (::tvLogPreview.isInitialized) tvLogPreview.text = last
-        tvLogs.text = synchronized(logs) { logs.joinToString("\n") }
+        if (full != null) tvLogs.text = full
         updateLogViews()
         if (logsExpanded && ::logScroll.isInitialized) {
             logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }

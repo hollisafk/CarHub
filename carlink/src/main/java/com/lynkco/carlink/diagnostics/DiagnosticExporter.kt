@@ -1,4 +1,5 @@
 package com.lynkco.carlink.diagnostics
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.ContentValues
 import android.content.Context
@@ -141,10 +142,10 @@ object DiagnosticExporter {
 
     private fun buildPrefsReport(context: Context): String {
         val sb = StringBuilder()
-        for (name in listOf("lynkco_carlink_prefs", "lynkco_carlink_keys")) {
+        for (name in listOf("carhub_carlink", "lynkco_carlink_keys")) {
             sb.append("===== SharedPreferences: ").append(name).append(" =====\n")
             try {
-                val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+                val sp = CarHubPrefs.of(context, name)
                 for ((k, v) in sp.all.entries.sortedBy { it.key }) {
                     val lower = k.lowercase(Locale.US)
                     val sensitive = lower.contains("private") || lower.contains("priv") ||

@@ -28,10 +28,10 @@
     <string name="wireless_auto_hold_external_starting">外置蓝牙还没就绪（USB dongle 正在初始化），就绪后自动恢复等手机回连。</string>
     <string name="wireless_auto_hold_foreground">应用在后台时系统不让开始连接，回到本应用时再连。</string>
     <string name="wireless_auto_hold_failed">这次没能开始连接（原因见日志）。</string>
-    <string name="wireless_auto_hold_ready">手机蓝牙连上车机、或打开 OpenHC 时，会自动连用无线连成功过的手机。</string>
+    <string name="wireless_auto_hold_ready">手机蓝牙连上车机、或打开 CarHub 时，会自动连用无线连成功过的手机。</string>
     <string name="wireless_auto_hold_no_known">还没有用无线连成功过的手机：点「开始无线连接」扫码连一次，以后上车就会自动连上。</string>
-    <string name="wireless_auto_hold_overlay">自动连接手机还差悬浮窗权限：没有它，手机蓝牙连上时打不开 OpenHC，也开不了热点。请在「设置」的「启动」里打开。</string>
-    <string name="wireless_auto_hold_ui_not_shown">手机蓝牙连上了，但没能自动打开 OpenHC（多半缺悬浮窗权限，或被车机系统拦了），这次没有连。</string>
+    <string name="wireless_auto_hold_overlay">自动连接手机还差悬浮窗权限：没有它，手机蓝牙连上时打不开 CarHub，也开不了热点。请在「设置」的「启动」里打开。</string>
+    <string name="wireless_auto_hold_ui_not_shown">手机蓝牙连上了，但没能自动打开 CarHub（多半缺悬浮窗权限，或被车机系统拦了），这次没有连。</string>
 
     <!-- 设置页 -->
     <string name="settings_wireless_wired_only">只用数据线连接（默认关）</string>

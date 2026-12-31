@@ -1,4 +1,5 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.os.Build
@@ -59,7 +60,7 @@ object DeviceCode {
                 }
                 return ephemeral
             }
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = CarHubPrefs.of(context, PREFS_NAME)
             val saved = prefs.getString(KEY_INSTANCE_ID, null)
             val instance = if (saved != null && INSTANCE_ID_PATTERN.matches(saved)) {
                 saved

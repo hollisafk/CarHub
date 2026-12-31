@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.usb
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import io.github.gcbond.openhc.platform.usbbt.UsbBtHost
@@ -14,7 +15,7 @@ import io.github.gcbond.openhc.platform.usbbt.UsbBtHost
  */
 class UsbBtLinkKeys(context: Context) : UsbBtHost.LinkKeyStore {
 
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     override fun load(): Map<String, ByteArray> = prefs.all.entries.mapNotNull { (address, value) ->
         val key = parse(value as? String) ?: return@mapNotNull null

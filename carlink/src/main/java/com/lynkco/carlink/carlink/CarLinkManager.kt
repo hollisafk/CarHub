@@ -1,4 +1,5 @@
 package com.lynkco.carlink.carlink
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.os.Handler
@@ -64,6 +65,9 @@ class CarLinkManager(
     var clusterController: ClusterMapController? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** 上一端交接收尾时，ensureStarted 的延后重试标记与等待上限。 */
+    private var handoffRetryScheduled = false
+    private var handoffWaitDeadline = 0L
     private val stateLock = Any()
     private val listeners = CopyOnWriteArrayList<Listener>()
     private val logBuffer = ArrayDeque<String>(MAX_LOG_LINES)
@@ -792,6 +796,39 @@ class CarLinkManager(
 
     fun ensureStarted() {
         if (started) return
+        // 别的模块正占着无线资源（热点 / 系统蓝牙广播 / 无线会话）：先不起协议栈，
+        // 哪怕前台服务被系统唤醒叫起来也不抢；回到 CarLink 页面后由 onResume 再次调用。
+        if (!io.github.gcbond.openhc.common.WirelessResourceHub.canUseRadio(
+                io.github.gcbond.openhc.common.WirelessResourceHub.CARLINK,
+            )
+        ) {
+            appendLog(
+                "无线资源正被 ${io.github.gcbond.openhc.common.WirelessResourceHub.describe()} 占用，CarLink 暂不启动协议栈",
+            )
+            return
+        }
+        // 上一端的无线栈还在交接收尾：主线程上不阻塞，延后几十毫秒重试（最多等 4 秒，超时照常启动）。
+        if (io.github.gcbond.openhc.common.WirelessResourceHub.isHandoffPending(
+                io.github.gcbond.openhc.common.WirelessResourceHub.CARLINK,
+            )
+        ) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (handoffWaitDeadline == 0L) handoffWaitDeadline = now + 4_000L
+            if (now < handoffWaitDeadline) {
+                if (!handoffRetryScheduled) {
+                    handoffRetryScheduled = true
+                    appendLog("上一端无线资源还在交接收尾，稍后启动协议栈…")
+                    mainHandler.postDelayed({
+                        handoffRetryScheduled = false
+                        ensureStarted()
+                        ensureWirelessReady()
+                        retryPairingBroadcast()
+                    }, 80L)
+                }
+                return
+            }
+        }
+        handoffWaitDeadline = 0L
         started = true
         updateState {
             copy(
@@ -845,6 +882,7 @@ class CarLinkManager(
     fun stop() {
         if (!started) return
         started = false
+        handoffWaitDeadline = 0L
         sessionActive = false
         stopSensorReporter()
         centerProjectionBackgrounded = false
@@ -2042,13 +2080,13 @@ class CarLinkManager(
     }
 
     private fun loadLastPairedPin(): String? {
-        return context.getSharedPreferences("lynkco_carlink_keys", Context.MODE_PRIVATE)
+        return CarHubPrefs.of(context, "lynkco_carlink_keys")
             .getString("last_paired_pin", null)
     }
 
     private fun saveLastPairedPin(pin: String) {
         if (pin.length == 6 && pin != "000000") {
-            context.getSharedPreferences("lynkco_carlink_keys", Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, "lynkco_carlink_keys")
                 .edit()
                 .putString("last_paired_pin", pin)
                 .apply()
@@ -2056,7 +2094,7 @@ class CarLinkManager(
     }
 
     private fun loadOrCreateAuthKeyPair(): KeyPair {
-        val sp = context.getSharedPreferences("lynkco_carlink_keys", Context.MODE_PRIVATE)
+        val sp = CarHubPrefs.of(context, "lynkco_carlink_keys")
         val pubB64 = sp.getString("auth_pub", null)
         val privB64 = sp.getString("auth_priv", null)
         if (!pubB64.isNullOrEmpty() && !privB64.isNullOrEmpty()) {

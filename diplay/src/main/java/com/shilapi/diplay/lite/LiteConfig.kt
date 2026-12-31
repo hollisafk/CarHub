@@ -1,4 +1,5 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -14,6 +15,9 @@ data class LiteConfig(
     val videoFps: Int = 60,
 
     val videoScalePercent: Int = 100,
+
+    /** 参考 CarUp：自动按硬解能力选分辨率/帧率，解码失败自动降级并记住可用参数。 */
+    val autoVideo: Boolean = true,
 
     val speakerForCalls: Boolean = false,
 
@@ -94,23 +98,23 @@ data class LiteConfig(
         private const val PREFS = "diplay_lite"
 
         fun lastAliveAt(context: Context): Long =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("autostart_last_alive_ms", 0L)
+            CarHubPrefs.of(context, PREFS).getLong("autostart_last_alive_ms", 0L)
 
         fun touchLastAliveAt(context: Context) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit().putLong("autostart_last_alive_ms", System.currentTimeMillis()).apply()
         }
 
         fun autostartHintShown(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("autostart_health_hint_shown", false)
+            CarHubPrefs.of(context, PREFS).getBoolean("autostart_health_hint_shown", false)
 
         fun markAutostartHintShown(context: Context) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit().putBoolean("autostart_health_hint_shown", true).apply()
         }
 
         fun setBtAudioInfoVariant(context: Context, variant: String) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit().putString("bt_audio_info_variant", variant).apply()
         }
 
@@ -135,19 +139,19 @@ data class LiteConfig(
         fun videoKeyOf(scalePercent: Int, videoFps: Int): String = "$scalePercent/$videoFps"
 
         fun saveAppliedVideoKey(context: Context, key: String) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit()
                 .putString("applied_video_key", key)
                 .apply()
         }
 
         fun bluetoothDeviceName(context: Context): String =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .getString("bt_name", "")
                 .orEmpty()
 
         fun saveBluetoothPick(context: Context, address: String, name: String) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit()
                 .putString("bt_address", address)
                 .putString("bt_name", name)
@@ -155,13 +159,13 @@ data class LiteConfig(
         }
 
         fun bluetoothLastGoodAddress(context: Context): String =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .getString("bt_last_good_address", "")
                 .orEmpty()
 
         fun saveBluetoothLastGoodAddress(context: Context, address: String) {
             if (address.isBlank()) return
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = CarHubPrefs.of(context, PREFS)
             if (prefs.getString("bt_last_good_address", "") == address) return
             prefs.edit().putString("bt_last_good_address", address).apply()
         }
@@ -177,18 +181,18 @@ data class LiteConfig(
         }
 
         fun activeChannelOf(context: Context): String =
-            readActiveChannel(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+            readActiveChannel(CarHubPrefs.of(context, PREFS))
 
         /** 外置蓝牙开关是公共设置（见 [io.github.gcbond.openhc.common.BluetoothPrefs]），两端共用一份。 */
         fun usbBtDongleOf(context: Context): Boolean =
             io.github.gcbond.openhc.common.BluetoothPrefs.external(context)
 
         fun videoTextureViewOf(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .getBoolean("video_texture_view", false)
 
         fun micGainDbOf(context: Context): Int =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .getInt("mic_gain_db", DEFAULT_MIC_GAIN_DB)
                 .coerceIn(MIN_MIC_GAIN_DB, MAX_MIC_GAIN_DB)
 
@@ -202,20 +206,20 @@ data class LiteConfig(
         }
 
         fun usbBtAutoInitOf(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("usb_bt_auto_init", false)
+            CarHubPrefs.of(context, PREFS).getBoolean("usb_bt_auto_init", false)
 
         fun usbBtKeepStandbyOf(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("usb_bt_keep_standby", true)
+            CarHubPrefs.of(context, PREFS).getBoolean("usb_bt_keep_standby", true)
 
         fun setUsbBtKeepStandby(context: Context, v: Boolean) =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("usb_bt_keep_standby", v).apply()
+            CarHubPrefs.of(context, PREFS).edit().putBoolean("usb_bt_keep_standby", v).apply()
 
         const val USB_BT_MODE_OFF = 0
         const val USB_BT_MODE_CONNECTABLE = 2
         const val USB_BT_MODE_DISCOVERABLE = 3
 
         fun usbBtPowerModeOf(context: Context): Int {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = CarHubPrefs.of(context, PREFS)
             if (prefs.contains("usb_bt_power_mode")) {
                 return prefs.getInt("usb_bt_power_mode", USB_BT_MODE_CONNECTABLE)
             }
@@ -223,16 +227,16 @@ data class LiteConfig(
         }
 
         fun setUsbBtPowerMode(context: Context, mode: Int) =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            CarHubPrefs.of(context, PREFS).edit()
                 .putInt("usb_bt_power_mode", mode)
                 .putBoolean("usb_bt_keep_standby", mode == USB_BT_MODE_DISCOVERABLE)
                 .apply()
 
         fun setUsbBtDongleName(context: Context, name: String) =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("usb_bt_dongle_name", name).apply()
+            CarHubPrefs.of(context, PREFS).edit().putString("usb_bt_dongle_name", name).apply()
 
         fun load(context: Context): LiteConfig {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = CarHubPrefs.of(context, PREFS)
 
             migrateVideoRenderDefaults(prefs)
             return LiteConfig(
@@ -249,6 +253,7 @@ data class LiteConfig(
 
                 videoScalePercent = prefs.getInt("video_scale_percent", 100)
                     .coerceIn(MIN_SCALE_PERCENT, MAX_SCALE_PERCENT),
+                autoVideo = prefs.getBoolean("video_auto_compat", true),
                 speakerForCalls = prefs.getBoolean("speaker_for_calls", false),
                 navDuckPercent = prefs.getInt("nav_duck_percent", 50)
                     .coerceIn(MIN_DUCK_PERCENT, MAX_DUCK_PERCENT),
@@ -313,7 +318,7 @@ data class LiteConfig(
         }
 
         fun save(context: Context, config: LiteConfig) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            CarHubPrefs.of(context, PREFS)
                 .edit()
                 .putString("ssid", config.ssid)
                 .putString("password", config.password)
@@ -323,6 +328,7 @@ data class LiteConfig(
 
                 .putInt("video_fps", config.videoFps)
                 .putInt("video_scale_percent", config.videoScalePercent)
+                .putBoolean("video_auto_compat", config.autoVideo)
                 .putBoolean("speaker_for_calls", config.speakerForCalls)
                 .putInt("nav_duck_percent", config.navDuckPercent)
                 .putBoolean("software_video_decoder", config.softwareVideoDecoder)

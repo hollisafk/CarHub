@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.usbbt
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.util.Log
@@ -230,7 +231,7 @@ object UsbBtStandby {
     fun pairedDevices(): List<PairedDevice> = UsbBtHost.pairedDevicesSnapshot()
 
     fun hasSavedPairing(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+        val prefs = CarHubPrefs.of(context, PAIRING_PREFS)
         for ((k, v) in prefs.all) {
             if (!k.startsWith("key_") || v !is String) continue
             if (v.length == 32) return true
@@ -515,7 +516,7 @@ object UsbBtStandby {
 }
 
 private class SharedPrefsPairingStore(context: Context) : UsbBtPairingStore {
-    private val prefs = context.getSharedPreferences("usbbt_pairing", Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context, "usbbt_pairing")
 
     private companion object {
 

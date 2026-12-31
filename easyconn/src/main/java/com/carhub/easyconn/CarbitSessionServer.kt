@@ -196,6 +196,14 @@ private val REVERSE_PORTS = intArrayOf(10922)
     private val reverseLock = Any()
     @Volatile private var reverseActive = false
     @Volatile private var lastReverseAt = 0L
+    /** 最近一次从手机收到任何数据帧的时刻（elapsedRealtime）：空闲看门狗据此判定「意外中断」 */
+    @Volatile private var lastRxAt = 0L
+    /** 当前反向链路（10922）socket：看门狗判定断流时主动关闭，让读循环退出并回调 onSessionEnd */
+    @Volatile private var reverseSocket: java.net.Socket? = null
+    /** 辅助通道（P2C / RV / CTRL）socket 集合，断流强制结束会话时一并清理 */
+    private val auxSockets = CopyOnWriteArrayList<java.net.Socket>()
+    @Volatile private var idleWatchdogRunning = false
+    private var idleWatchdogThread: Thread? = null
 
     @Volatile
     var listeningPort: Int = -1
@@ -232,6 +240,10 @@ private val REVERSE_PORTS = intArrayOf(10922)
         p2cOut = null
         rvOut = null
         ctrlOut = null
+        stopIdleWatchdog()
+        reverseSocket?.let { runCatching { it.close() } }
+        reverseSocket = null
+        closeAuxSockets()
         mirrorServer?.stop()
         mirrorServer = null
         try { serverSocket?.close() } catch (_: Throwable) {}
@@ -267,6 +279,81 @@ private val REVERSE_PORTS = intArrayOf(10922)
         }
     }
 
+    /** 收到手机任意一帧就刷新，空闲看门狗看的是「最后一次收帧」而不是 socket 状态 */
+    private fun touchRx() { lastRxAt = SystemClock.elapsedRealtime() }
+
+    /**
+     * 空闲看门狗：手机意外断链（Wi-Fi 关掉 / 离开范围 / 系统杀进程）时 TCP 不发 FIN，
+     * 各通道读循环会永远阻塞、心跳写入也只会进本地发送缓冲，光靠 socket 事件永远等不到会话结束。
+     * 这里按「多久没收到手机任何一帧」判定断流，主动关反向链路让 finally 回调 onSessionEnd → 界面回扫码页。
+     * 时长由 carbit.cfg 的 idle 控制（秒，默认 10，0=关闭）。会话启动时读一次，避免每秒重复读配置。
+     * 心跳应答每 3 秒一次，10 秒即容忍连续 3 次丢失，留够抖动余量同时把最坏恢复时间压到约 12 秒。
+     */
+    private fun startIdleWatchdog() {
+        if (idleWatchdogRunning) return
+        val idleSec = cfgVal("idle", "10").toLongOrNull() ?: 10L
+        if (idleSec <= 0) {
+            onLog("[Carbit] 空闲看门狗关闭（idle=0），手机意外断流不会自动结束会话")
+            return
+        }
+        idleWatchdogRunning = true
+        idleWatchdogThread = thread(name = "CarbitIdleWatchdog", isDaemon = true) {
+            while (idleWatchdogRunning) {
+                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+                if (!idleWatchdogRunning) break
+                val last = lastRxAt
+                if (last <= 0) continue
+                val silent = SystemClock.elapsedRealtime() - last
+                if (silent > idleSec * 1000) {
+                    onLog("[Carbit] 会话已 %d 秒未收到手机任何回帧（上限 %d 秒），判定意外中断，主动结束会话"
+                        .format(silent / 1000, idleSec))
+                    forceEndSession("idle-${silent / 1000}s")
+                    break
+                }
+            }
+            idleWatchdogRunning = false
+        }
+    }
+
+    private fun stopIdleWatchdog() {
+        idleWatchdogRunning = false
+        idleWatchdogThread?.interrupt()
+        idleWatchdogThread = null
+    }
+
+    private fun closeAuxSockets() {
+        for (sock in auxSockets) runCatching { sock.close() }
+        auxSockets.clear()
+        p2cOut = null
+        rvOut = null
+        ctrlOut = null
+    }
+
+    /** 外部（如 P2P 侧检测到客户端已不在组内）要求立刻结束当前会话；没有活动会话时静默忽略 */
+    fun abortSession(reason: String) {
+        if (!reverseActive && reverseSocket == null && auxSockets.isEmpty()) return
+        forceEndSession(reason)
+    }
+
+    /** 断流强制结束：关掉反向链路与辅助通道，反向读线程的 finally 会走正常的 onSessionEnd 通知流程 */
+    private fun forceEndSession(reason: String) {
+        onLog("[Carbit] 主动关闭断流会话（$reason）")
+        val rs = reverseSocket
+        if (rs != null) runCatching { rs.close() } else {
+            // 反向链路还没建起来就断流（例如握手后手机就消失）：直接补发结束通知
+            val wasActive = synchronized(reverseLock) {
+                val old = reverseActive
+                reverseActive = false
+                old
+            }
+            if (wasActive) {
+                onLog("[Carbit] 投屏会话已断开，通知界面回到扫码页")
+                runCatching { onSessionEnd?.invoke() }
+            }
+        }
+        closeAuxSockets()
+    }
+
     private fun handle(socket: Socket) {
         var frames = 0
         val startedAt = SystemClock.elapsedRealtime()
@@ -281,6 +368,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
                     onLog("[Carbit] 读帧失败 ${t.message}")
                     break
                 } ?: break
+                touchRx()
                 frames++
                 onLog("[Carbit] <= RX #$frames type=0x%02x cks=0x%02x%s len=%d %s"
                     .format(
@@ -332,6 +420,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
             try {
                 ss.connect(java.net.InetSocketAddress(ip, port), 3000)
                 ss.tcpNoDelay = true
+                auxSockets.add(ss)
                 onLog("[Carbit/%s] 辅助通道已建立 %s:%d".format(label, ip, port))
                 val out = ss.getOutputStream()
                 when (label) {
@@ -362,6 +451,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
             } catch (t: Throwable) {
                 onLog("[Carbit/%s] 辅助通道 %d 失败 %s".format(label, port, t.javaClass.simpleName))
             } finally {
+                auxSockets.remove(ss)
                 if (label == "P2C") p2cOut = null
                 if (label == "RV") rvOut = null
                 if (label == "CTRL") ctrlOut = null
@@ -524,6 +614,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
             if (len > 0 && !readFully(ins, payload)) {
                 onLog("[Carbit/%s] payload 读不全".format(label)); return
             }
+            touchRx()
             val txt = runCatching { String(payload, Charsets.UTF_8) }.getOrDefault("")
             onLog("[Carbit/%s] <= cmd=0x%04X len=%d hex=%s txt=%s".format(
                 label, cmd, len,
@@ -588,6 +679,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
             if (body.isNotEmpty() && !readFully(ins, body)) {
                 onLog("[Carbit/%s] body 读不全".format(label)); return
             }
+            touchRx()
             when {
                 cmd == CMD_P2C_AUDIO_MUSIC_DATA -> {
                     // 高频音频帧：只在首帧和每 2 秒记一次日志，其余直接交给播放端
@@ -933,6 +1025,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
                 var lastLogAt = 0L
                 while (true) {
                     if (!readFully(ins, hdr)) break
+                    touchRx()
                     val len = (hdr[0].toInt() and 0xFF) or
                         ((hdr[1].toInt() and 0xFF) shl 8) or
                         ((hdr[2].toInt() and 0xFF) shl 16) or
@@ -1013,6 +1106,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
                 while (true) {
                     val n = try { ins.read(buf) } catch (_: Throwable) { -1 }
                     if (n <= 0) break
+                    touchRx()
                     total += n
                     if (firstLog) {
                         firstLog = false
@@ -1137,6 +1231,9 @@ private val REVERSE_PORTS = intArrayOf(10922)
                     try { s.close() } catch (_: Throwable) {}
                     return@thread
                 }
+                reverseSocket = s
+                touchRx()
+                startIdleWatchdog()
                 // 顺序必须和真车机一致：先 10922（PXC + HELLO + clientInfo），拿到 ACK 里的
                 // encryptedHUID 之后再开 10921 CTRL。手机 MediaCtrlExecute 会看 pxc connecting
                 // 和 authPass（空 HUID 直接 -1），所以 CTRL 绝不能抢在 PXC 前面。
@@ -1461,6 +1558,7 @@ private val REVERSE_PORTS = intArrayOf(10922)
                     break
                 } ?: break
                 s.soTimeout = 0
+                touchRx()
                 frames++
                 onLog("[Carbit] <= REV RX #$frames type=0x%02x cks=0x%02x len=%d %s"
                     .format(frame.type, frame.seq, frame.totalLength, summarize(frame.payloadText)))
@@ -1475,7 +1573,10 @@ private val REVERSE_PORTS = intArrayOf(10922)
         } catch (t: Throwable) {
             onLog("[Carbit] 反向链路异常 ${t.javaClass.simpleName}: ${t.message}")
         } finally {
+            stopIdleWatchdog()
+            if (reverseSocket === s) reverseSocket = null
             try { s.close() } catch (_: Throwable) {}
+            closeAuxSockets()
             val wasActive = synchronized(reverseLock) {
                 val old = reverseActive
                 reverseActive = false

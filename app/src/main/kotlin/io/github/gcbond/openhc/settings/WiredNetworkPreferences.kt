@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import androidx.core.content.edit
@@ -61,7 +62,7 @@ object WiredRoutePolicy {
  * 有线连接方式（单独一个 SharedPreferences 文件，和无线那份分开）。任意线程可读写。
  */
 class WiredNetworkPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     /** 设置页选的方式；默认 [WiredNetworkMode.AUTO]。 */
     var mode: WiredNetworkMode

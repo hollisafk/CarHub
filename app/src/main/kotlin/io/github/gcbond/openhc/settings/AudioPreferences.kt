@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.net.wifi.WifiManager
@@ -24,7 +25,7 @@ import io.github.gcbond.openhc.platform.media.AudioTuning
  */
 class AudioPreferences(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(app, FILE)
 
     /** 把手机的声音放到车机上（向手机声明扬声器）。默认开。 */
     var enabled: Boolean
@@ -80,7 +81,7 @@ class AudioPreferences(context: Context) {
     private fun isFiveGigahertz(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false
         return try {
-            val wifi = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             wifi?.is5GHzBandSupported == true
         } catch (e: RuntimeException) {
             false

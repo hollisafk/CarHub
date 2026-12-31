@@ -172,6 +172,13 @@ class EasyConnManager(
     fun carbitPort(): Int = if (carbitServer.listeningPort > 0) carbitServer.listeningPort else 10930
 
     companion object {
+        /**
+         * 当前活着的管理器的「真停掉」入口：公共无线协调器 [io.github.gcbond.openhc.common.WirelessResourceHub]
+         * 从另一端切过来时调它，停热点、拆 P2P、停蓝牙 SDP 与会话。由 [ui.EasyConnActivity] 赋值、离开时清空。
+         */
+        @Volatile
+        var activeStop: (() -> Unit)? = null
+
         /** 真实设备名：优先系统设备名/蓝牙名/市场名，最后才回退 Build.MODEL（避免显示 2307BRPDCC 这种型号代号） */
         fun readRealDeviceName(ctx: Context): String {
             val resolver = ctx.applicationContext.contentResolver
@@ -218,15 +225,15 @@ class EasyConnManager(
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    /** 异步查询当前 GO 组内的手机客户端数（投屏中用于尽早发现手机掉线，回调在主线程） */
+    fun requestP2pClientCount(cb: (Int) -> Unit) = carbitP2p.requestClientCount(cb)
+
+    /** 强制结束当前亿连会话（P2P 客户端消失时调用），内部会走 onSessionEnd → 界面回扫码页 */
+    fun abortSession(reason: String) = carbitServer.abortSession(reason)
+
     /** 发一次触摸事件到手机的 PXCForRV 通道（像素坐标为镜像帧坐标系） */
     fun sendTouch(action: Int, x: Int, y: Int): Boolean = carbitServer.sendTouchEvent(action, x, y)
     fun sendCtrlTouch(action: Int, x: Int, y: Int, slot: Int): Boolean = carbitServer.sendCtrlTouch(action, x, y, slot)
-
-    /** 投屏建立后记住当前手机 P2P MAC，供下次断开回到扫码页时尝试一次主动邀约 */
-    fun rememberCurrentP2pPeer() = carbitP2p.rememberCurrentClientAsync()
-
-    /** 对最近连接过的设备尝试一次主动邀约；失败后内部有持久标记不会重复 */
-    fun inviteRecentPeerOnce(): Boolean = carbitP2p.inviteRecentPeerOnce()
 
     /** H.264 解码出实际画面宽高后同步给手机端（MIRROR_START 触摸坐标基准） */
     fun updateMirrorSize(w: Int, h: Int) = carbitServer.updateMirrorSize(w, h)

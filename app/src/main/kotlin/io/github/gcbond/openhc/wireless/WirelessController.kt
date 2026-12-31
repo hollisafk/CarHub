@@ -199,6 +199,8 @@ class WirelessController(
 
     private var attempt: Attempt? = null
     private var attemptCounter = 0
+    /** 改了车机蓝牙地址后要重开的连接：等上一次 teardown 真正收尾再执行。 */
+    private var restartAfterTeardown: (() -> Unit)? = null
     /** 车机主动回连什么时候拨、拨谁（冷却、一次蓝牙连接只拨一次）。 */
     private val triggers = ReconnectTriggers(RECONNECT_COOLDOWN_MS)
 
@@ -327,6 +329,7 @@ class WirelessController(
 
     /** 「停止」：按顺序收尾。之后这次蓝牙连接里不再自动拨（手机蓝牙重新连上车机时再拨）。 */
     fun stop() = post {
+        restartAfterTeardown = null
         val current = attempt
         apply(WirelessSignal.StopRequested)
         if (current == null) {
@@ -388,8 +391,47 @@ class WirelessController(
         if (attempt == null) autoConnectFromUi("从设置页回来")
     }
 
+    /** 当前无线连接用的车机蓝牙地址（空闲时为 null），给设置页判断新地址是否已经生效。 */
+    fun activeBluetoothAddress(): String? = attempt?.config?.bluetoothAddress
+
+    /**
+     * 设置里保存 / 清空了手填的蓝牙地址：还在等手机（等扫码、在拨、等回连）的无线连接马上用新地址重开，
+     * 不用重启应用。手机已经连上、正在投屏的那次不受影响，下次重连才用新地址。
+     */
+    fun onBluetoothAddressChanged() = post {
+        val choice = BluetoothChannel.choice(app)
+        val address = choice.address
+        val current = attempt
+        if (current == null) {
+            AppLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}（${choice.source}），当前没有无线连接，下次连接生效")
+            refreshIdleStatus("车机蓝牙地址已更改")
+            return@post
+        }
+        if (current.config.bluetoothAddress.equals(address, ignoreCase = true)) {
+            AppLog.i(TAG, "车机蓝牙地址没变（${address ?: "未设置"}），不用重开第 ${current.id} 次连接")
+            return@post
+        }
+        if (!isWaiting(current)) {
+            AppLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}，第 ${current.id} 次无线已经连上手机，本次不受影响，下次重连生效")
+            return@post
+        }
+        val kind = current.kind
+        val reconnect = current.reconnect
+        val dial = current.dial
+        val resumeWiredAfter = current.resumeWiredAfter
+        AppLog.i(TAG, "车机蓝牙地址改为 ${address ?: "未设置"}（${choice.source}），用新地址重开第 ${current.id} 次无线连接")
+        current.stopReason = StopReason.RESTART
+        current.causes.onUserStop()
+        apply(WirelessSignal.StopRequested)
+        restartAfterTeardown = {
+            begin(kind, reconnect = reconnect, dial = dial, resumeWiredAfter = resumeWiredAfter)
+        }
+        teardown(current)
+    }
+
     /** 设置里切了「只用数据线连接」：开 → 手机还没连上的无线（等扫码、在拨）立刻停，之后不做无线；关 → 刷新空闲说明。 */
     fun onWiredOnlyChanged() = post {
+        restartAfterTeardown = null
         syncBluetoothReceiver()
         cancelAutoRetry()
         if (!wirelessPrefs.wiredOnly) {
@@ -548,6 +590,27 @@ class WirelessController(
         dial: ReconnectTarget? = null,
     ) {
         if (attempt != null) return
+        // 别的模块正占着无线资源（热点 / 系统蓝牙）：HiCar 这次即使是手机蓝牙连上触发的自动连接也不抢，
+        // 等回到 HiCar 界面（onResume 已拿到使用权）再开始。
+        if (!io.github.gcbond.openhc.common.WirelessResourceHub.canUseRadio(
+                io.github.gcbond.openhc.common.WirelessResourceHub.HICAR,
+            )
+        ) {
+            AppLog.i(
+                TAG,
+                "无线资源正被 ${io.github.gcbond.openhc.common.WirelessResourceHub.describe()} 占用，HiCar 这次先不开始连接",
+            )
+            return
+        }
+        // 上一端（CarPlay / CarLink / 亿连）的无线栈已交给交接线程去停：在后台线程上等它停稳再开始，
+        // 别两边同时开着热点 / 蓝牙广播。主线程上不阻塞（[awaitHandoff] 直接返回 false），这次先放弃。
+        if (!io.github.gcbond.openhc.common.WirelessResourceHub.awaitHandoff(
+                io.github.gcbond.openhc.common.WirelessResourceHub.HICAR,
+            )
+        ) {
+            AppLog.i(TAG, "上一端的无线资源还没交接完，HiCar 这次先不开始连接")
+            return
+        }
         userStopped = false
         if (wirelessPrefs.wiredOnly) return blocked(kind, WirelessNotice.WiredOnly, AutoHold.WIRED_ONLY)
         if (wiredActive()) return blocked(kind, WirelessNotice.WiredActive, AutoHold.WIRED_ACTIVE)
@@ -1220,7 +1283,7 @@ class WirelessController(
     private inner class Attempt(
         val id: Int,
         val kind: Kind,
-        config: WirelessReceiverConfig,
+        val config: WirelessReceiverConfig,
         /**
          * 系统蓝牙适配器。外置模式走 dongle 自建协议栈，用不到它，可能为 null。
          * 只有退回系统蓝牙那条路（[openRfcomm] / [dialRfcomm] 的 else 分支）才用它。
@@ -1663,6 +1726,15 @@ class WirelessController(
 
     /** 一次连接收尾之后：回到空闲（更新空闲说明、退出前台）。 */
     private fun afterAttempt(current: Attempt) {
+        // 刚改了车机蓝牙地址：用新地址重开刚才那次等待。放在最前面，免得空闲说明把新的尝试盖掉。
+        val restart = restartAfterTeardown
+        if (restart != null) {
+            restartAfterTeardown = null
+            if (!wirelessPrefs.wiredOnly && !wiredActive()) {
+                restart()
+                return
+            }
+        }
         // 热点跟着连接走：连接结束就关、复查车机 WiFi（见 [syncHotspotStandby]）。不再自动回到等待。
         lastEndByUser = current.stopReason == StopReason.USER
         current.phoneAddress?.let { triggers.onSessionEnded(it, current.projected, stoppedByUser = lastEndByUser) }

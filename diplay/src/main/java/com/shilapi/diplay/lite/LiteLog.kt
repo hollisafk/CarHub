@@ -2,6 +2,7 @@ package com.shilapi.diplay.lite
 
 import android.util.Log
 import com.shilapi.xcertplay.diag.AnchorLog
+import io.github.gcbond.openhc.common.CarHubLog
 import java.io.File
 import java.io.FileWriter
 import java.io.RandomAccessFile
@@ -49,7 +50,6 @@ object LiteLog {
     }
 
     private val lines = ArrayDeque<String>()
-    private val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private val fileLock = Any()
     private var writer: FileWriter? = null
     private var logDirectory: File? = null
@@ -224,12 +224,14 @@ object LiteLog {
     }
 
     fun log(tag: String, message: String) {
-        val stamp = synchronized(timeFormat) { timeFormat.format(Date()) }
+        val stamp = CarHubLog.timestamp()
         val line = "$stamp [$tag] $message"
         synchronized(lines) {
             lines.addLast(line)
             while (lines.size > MAX) lines.removeFirst()
         }
+        // 界面上的「运行日志」照常保留；落盘跟随四端统一的「记录连接日志」开关。
+        if (!CarHubLog.enabled) return
         synchronized(fileLock) {
             val w = writer ?: return
             try {

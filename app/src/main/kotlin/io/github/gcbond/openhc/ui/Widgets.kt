@@ -13,18 +13,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 import io.github.gcbond.openhc.common.Brand
+import io.github.gcbond.openhc.common.HubChrome
 
-// 界面的配色、字号和公共控件。
-//
-// android4-support 分支：原来是 Compose 的 Material3 主题 + 一堆自定义 composable，现在全部换成
-// 系统 View + 手写 drawable。不依赖任何 UI 库，minSdk 16 就能跑。
-// 配色、尺寸、字号和 main 分支对齐（深色 / 浅色两套，顶上太阳 / 月亮切换），只是换成普通 View。
+// HiCar 侧的配色、字号和公共控件。不依赖任何 UI 库，minSdk 16 就能跑。
+// 配色真值在公共 [Brand]，dp 换算与圆角底绘制统一走 [HubChrome]，这里只保留历史命名兼容层。
 
 /**
- * 配色。深色、浅色两套，[dark] 由 [MainActivity][io.github.gcbond.openhc.MainActivity] 按设置写入，
- * 顶上太阳 / 月亮切换后重画整页。色值和 main 分支的 Palette 一致。
- *
- * 注意：这些是 `get()` 属性，读的时候才取当前值 —— 页面重建时才读，所以切主题后重画就能换过来。
+ * 配色兼容别名：真值在 [Brand]（四端共用），这里按 HiCar 侧历史命名转发，
+ * 避免各页面大面积改名。都是 `get()` 属性，读的时候才取当前值，切主题后重画就能换过来。
  */
 internal object Palette {
     /**
@@ -113,7 +109,7 @@ internal object Dimens {
 }
 
 /**
- * 各处字号（sp）。和 main 分支的 UiType 一致：只定字号、粗细，颜色由调用处给。
+ * HiCar 侧各处字号（sp）：只定字号、粗细，颜色由调用处给；公共基准字号见 [HubChrome.Type]。
  * 参数 [compact] 是「矮屏」，收一档。
  */
 internal object UiType {
@@ -143,8 +139,7 @@ internal object UiType {
     fun chevron(compact: Boolean) = if (compact) 18f else 20f
 }
 
-internal fun Context.dp(value: Float): Int =
-    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, resources.displayMetrics).toInt()
+internal fun Context.dp(value: Float): Int = HubChrome.dp(this, value)
 
 internal fun Context.sp(value: Float): Float =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
@@ -152,18 +147,13 @@ internal fun Context.sp(value: Float): Float =
 /** 当前页面是不是矮屏（横屏车机常见）。页面重建时由根布局按实际高度算好写进来。 */
 internal var compactPage: Boolean = false
 
-/** 圆角实心背景。 */
+/** 圆角实心背景：统一委托 [HubChrome.roundedDp]。 */
 internal fun Context.roundedBackground(
     color: Int,
     radiusDp: Float,
     strokeColor: Int? = null,
     strokeDp: Float = 1f,
-): GradientDrawable = GradientDrawable().apply {
-    shape = GradientDrawable.RECTANGLE
-    cornerRadius = dp(radiusDp).toFloat()
-    setColor(color)
-    if (strokeColor != null && Color.alpha(strokeColor) != 0) setStroke(dp(strokeDp), strokeColor)
-}
+): GradientDrawable = HubChrome.roundedDp(this, color, radiusDp, strokeColor, strokeDp)
 
 /** 造一个统一风格的文字控件。 */
 internal fun Context.textView(

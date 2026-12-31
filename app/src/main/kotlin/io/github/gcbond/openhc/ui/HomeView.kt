@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.gcbond.openhc.BuildConfig
 import io.github.gcbond.openhc.IdentityLoader
+import io.github.gcbond.openhc.common.HubChrome
 import io.github.gcbond.openhc.R
 import io.github.gcbond.openhc.connection.BluetoothChannel
 import io.github.gcbond.openhc.connection.ConnectionUiState
@@ -119,17 +120,7 @@ internal class HomeView(context: Context) : ScrollView(context) {
         } ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
         root.addView(
-            topBar(
-                context,
-                start = listOf(
-                    topBarButton(context, context.getString(R.string.action_settings), glyph = Glyphs.Gear, onClick = onOpenSettings),
-                ),
-                end = listOf(
-                    appMark(context),
-                    pageTitle(context, context.getString(R.string.app_name)),
-                ),
-                onToggleTheme = onToggleTheme,
-            ),
+            homeTopBar(onOpenSettings, onToggleTheme),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = context.dp(if (compact) 10f else 18f)
             },
@@ -162,6 +153,30 @@ internal class HomeView(context: Context) : ScrollView(context) {
             },
         )
     }
+
+    /**
+     * 首页顶栏。合并版只留「‹ 首页」+ 深浅色切换 + 齿轮设置（齿轮贴最右，
+     * 样式与入口页 / CarPlay / CarLink / 亿连同一套 HubChrome），不再重复 HC 图标和 OpenHC 品牌名。
+     * 独立版仍用原来的「设置按钮 + 图标 + 应用名」。
+     */
+    private fun homeTopBar(onOpenSettings: () -> Unit, onToggleTheme: (Boolean) -> Unit): View =
+        if (BuildConfig.MERGED_BUILD) {
+            topBar(
+                context,
+                start = emptyList(),
+                end = listOf(HubChrome.settingsButton(context, onOpenSettings)),
+                onToggleTheme = onToggleTheme,
+            )
+        } else {
+            topBar(
+                context,
+                start = listOf(
+                    topBarButton(context, context.getString(R.string.action_settings), glyph = Glyphs.Gear, onClick = onOpenSettings),
+                ),
+                end = listOf(appMark(context), pageTitle(context, context.getString(R.string.app_name))),
+                onToggleTheme = onToggleTheme,
+            )
+        }
 
     /** 缺连接参数时的提示卡片：醒目的提醒色底，正常时不显示。 */
     private fun identityNotice(identity: IdentityLoader.Result): View? {
@@ -816,14 +831,7 @@ internal class HomeView(context: Context) : ScrollView(context) {
             height = if (fill) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
         } ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         root.addView(
-            topBar(
-                context,
-                start = listOf(
-                    topBarButton(context, context.getString(R.string.action_settings), glyph = Glyphs.Gear, onClick = onOpenSettings),
-                ),
-                end = listOf(appMark(context), pageTitle(context, context.getString(R.string.app_name))),
-                onToggleTheme = onToggleTheme,
-            ),
+            homeTopBar(onOpenSettings, onToggleTheme),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = context.dp(if (compact) 10f else 18f)
             },
@@ -977,14 +985,7 @@ internal class HomeView(context: Context) : ScrollView(context) {
             height = ViewGroup.LayoutParams.MATCH_PARENT
         } ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         root.addView(
-            topBar(
-                context,
-                start = listOf(
-                    topBarButton(context, context.getString(R.string.action_settings), glyph = Glyphs.Gear, onClick = onOpenSettings),
-                ),
-                end = listOf(appMark(context), pageTitle(context, context.getString(R.string.app_name))),
-                onToggleTheme = onToggleTheme,
-            ),
+            homeTopBar(onOpenSettings, onToggleTheme),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = context.dp(if (compact) 10f else 18f)
             },

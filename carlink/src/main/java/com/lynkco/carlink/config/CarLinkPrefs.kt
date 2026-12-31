@@ -1,4 +1,5 @@
 package com.lynkco.carlink.config
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -60,7 +61,7 @@ class CarLinkPrefs(context: Context) {
 
     private val appContext: Context = context.applicationContext ?: context
     private val sp: SharedPreferences =
-        appContext.getSharedPreferences("lynkco_carlink_prefs", Context.MODE_PRIVATE)
+        CarHubPrefs.of(appContext, "lynkco_carlink_prefs")
 
     var carName: String
         get() = sp.getString(KEY_CAR_NAME, DEFAULT_CAR_NAME).orEmpty().ifBlank { DEFAULT_CAR_NAME }
@@ -268,7 +269,7 @@ class CarLinkPrefs(context: Context) {
                 }
             }
             return try {
-                context.getSharedPreferences("lynkco_carlink_prefs", Context.MODE_PRIVATE)
+                CarHubPrefs.of(context, "lynkco_carlink_prefs")
                     .getBoolean(KEY_AUTO_START_ON_BOOT, false)
             } catch (_: Throwable) {
                 false

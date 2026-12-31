@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import androidx.core.content.edit
@@ -9,7 +10,7 @@ import io.github.gcbond.openhc.connection.DisplayPlan
  */
 class AppSettings(context: Context) {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(appContext, FILE)
 
     /** 声明给手机的帧率；0 表示按屏幕刷新率。 */
     var fps: Int

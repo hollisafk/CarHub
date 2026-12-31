@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.wireless
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -426,5 +427,5 @@ internal object LePairingNames {
         }
     }
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = CarHubPrefs.of(context.applicationContext, FILE)
 }

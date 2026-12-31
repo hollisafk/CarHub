@@ -28,6 +28,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.github.gcbond.openhc.common.BluetoothPrefs
+import io.github.gcbond.openhc.common.HubSettings
 import io.github.gcbond.openhc.common.ThemePrefs
 import com.lynkco.carlink.LynkcoCarLinkApp
 import com.lynkco.carlink.R
@@ -157,6 +158,9 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
         bindActions()
         if (savedInstanceState?.getBoolean(KEY_SETTINGS_OPEN, false) == true) {
             showSettings(true, savedInstanceState.getInt(KEY_SETTINGS_TAB, 0))
+        } else if (savedInstanceState == null && HubSettings.requested(intent) == HubSettings.CARLINK) {
+            // 统一设置入口：从 Hub「按端设置」进来时直达 CarLink 设置页。
+            showSettings(true, initialTab = 0)
         }
         registerSystemNightModeObserver()
         requestNeededPermissions()
@@ -249,6 +253,11 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
 
     override fun onResume() {
         super.onResume()
+        // 无线资源（热点 / P2P / 系统蓝牙广播 / 无线会话）四端共用一份：进 CarLink 先拿到使用权，
+        // 顺带把 HiCar / CarPlay / 亿连 那侧真停掉，别两边同时占着 Wi-Fi 和蓝牙。
+        io.github.gcbond.openhc.common.WirelessResourceHub.acquire(
+            io.github.gcbond.openhc.common.WirelessResourceHub.CARLINK,
+        )
         ImmersiveHelper.apply(this, app.prefs.immersiveFullscreen)
         // 外置蓝牙归公共管理器统一排号：进 CarLink 就先拿到 dongle（顺带把 HiCar / CarPlay
         // 那侧的栈真停掉），别再让两套栈各自 claimInterface 互相踢。
@@ -291,6 +300,9 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     private fun releaseDongle() {        runCatching { app.carLinkManager.stop() }
         io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
             io.github.gcbond.openhc.common.ExternalBtHub.CARLINK,
+        )
+        io.github.gcbond.openhc.common.WirelessResourceHub.shutdown(
+            io.github.gcbond.openhc.common.WirelessResourceHub.CARLINK,
         )
     }
 
@@ -542,7 +554,7 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
     }
 
     private fun bindActions() {
-        // 合并版：左上角「‹ 首页」与右上角主题/设置控件都走三端统一的 HubChrome / HubNav。
+        // 合并版：左上角「‹ 首页」与右上角主题/设置控件都走四端统一的 HubChrome / HubNav。
         val header = findViewById<LinearLayout>(R.id.topHeader)
         val oldBack = findViewById<View>(R.id.btnBackHome)
         val backIndex = header.indexOfChild(oldBack)
@@ -567,11 +579,12 @@ class MainActivity : AppCompatActivity(), CarLinkManager.Listener {
                 AppCompatDelegate.setDefaultNightMode(target)
             },
         )
+        val gear = io.github.gcbond.openhc.common.HubChrome.settingsButton(this) { showSettings(true, initialTab = 0) }
         chromeRow.addView(
-            io.github.gcbond.openhc.common.HubChrome.settingsButton(this) { showSettings(true, initialTab = 0) },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { leftMargin = io.github.gcbond.openhc.common.HubChrome.dp(this@MainActivity, 10) },
+            gear,
+            (gear.layoutParams as LinearLayout.LayoutParams).apply {
+                leftMargin = io.github.gcbond.openhc.common.HubChrome.dp(this@MainActivity, 10)
+            },
         )
         findViewById<FrameLayout>(R.id.chromeHost).addView(chromeRow)
 

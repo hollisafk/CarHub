@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 
 /**
- * 两个接收端共用的运行时权限工具。
+ * 四个接收端共用的运行时权限工具。
  *
  * 安卓 6.0（API 23）以前没有运行时权限，权限安装即授予；`checkSelfPermission` 和
  * `requestPermissions` 这两个方法本身也是 23 才有的，低版本直接调会 `NoSuchMethodError`。

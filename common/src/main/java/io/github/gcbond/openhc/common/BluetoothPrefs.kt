@@ -33,5 +33,5 @@ object BluetoothPrefs {
     }
 
     private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        CarHubPrefs.of(context.applicationContext, FILE)
 }

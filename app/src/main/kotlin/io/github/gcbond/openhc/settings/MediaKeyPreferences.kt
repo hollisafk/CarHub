@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 import androidx.core.content.edit
@@ -9,7 +10,7 @@ import androidx.core.content.edit
  * 开：投屏协商时声明按键（手机不选也不影响投屏），车机的媒体键转给手机。关：不声明，媒体键照车机原来的方式处理。
  */
 class MediaKeyPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     var enabled: Boolean
         get() = prefs.getBoolean(KEY_ENABLED, true)

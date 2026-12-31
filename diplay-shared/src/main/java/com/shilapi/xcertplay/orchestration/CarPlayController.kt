@@ -54,7 +54,7 @@ import com.shilapi.xcertplay.network.WifiP2pGroupManager
 import com.shilapi.xcertplay.network.WiredBonjourAdvertiser
 import com.shilapi.xcertplay.network.WiredMdnsResponder
 import com.shilapi.xcertplay.network.WiredNcmGuard
-import com.shilapi.xcertplay.network.WiredVpnService
+import io.github.gcbond.openhc.platform.net.WiredVpnTun
 import com.shilapi.xcertplay.network.WirelessHotspotBackend
 import com.shilapi.xcertplay.network.WirelessHotspotInfo
 import com.shilapi.xcertplay.network.WirelessHotspotManager
@@ -803,7 +803,15 @@ class CarPlayController(
                 decide(WirelessDecision.CLOSE_STACK, WirelessSource.Restart, keepHotspot = true)
 
                 if (!config.usbBtDongle && !closed && wirelessZombieMode && wirelessRetryCount.get() >= 3) {
-                    try {
+                    // 系统蓝牙是四端共用的：只有无线资源还归 CarPlay 持有时才允许整体 disable/enable，
+                    // 否则会把正在用蓝牙的别的模块（HiCar / CarLink / 亿连）直接掐断。
+                    if (!io.github.gcbond.openhc.common.WirelessResourceHub.allowBluetoothReset(
+                            io.github.gcbond.openhc.common.WirelessResourceHub.CARPLAY,
+                        )
+                    ) {
+                        debugLog("wireless local BT adapter reset skipped: radio held by " +
+                            io.github.gcbond.openhc.common.WirelessResourceHub.describe())
+                    } else try {
                         val adapter = bluetoothAdapter
                         if (adapter?.isEnabled == true) {
                             debugLog("wireless local BT adapter reset begin (zombie recovery)")
@@ -4211,17 +4219,8 @@ class CarPlayController(
     }
 
     private fun requestWiredTun(timeoutMillis: Long): ParcelFileDescriptor? {
-        WiredVpnService.request(config.linkLocal)
-        try {
-            appContext.startService(
-                Intent(appContext, WiredVpnService::class.java)
-                    .putExtra(WiredVpnService.EXTRA_LINK_LOCAL, config.linkLocal),
-            )
-        } catch (error: Throwable) {
-
-            debugLog("wired VPN service start failed: ${error.message}")
-        }
-        return WiredVpnService.awaitTun(timeoutMillis)
+        WiredVpnTun.request(appContext, config.linkLocal)
+        return WiredVpnTun.awaitTun(timeoutMillis)
     }
 
     private fun attachWiredUserspaceNetwork(ncm: NcmUsbBridge, hostMac: ByteArray): LwipNcmBridge? {
@@ -4295,7 +4294,7 @@ class CarPlayController(
     private fun attachWiredNetwork(ncm: NcmUsbBridge, hostMac: ByteArray): Ipv6NcmBridge? {
         onStatus(CarPlayStatus.AttachingNetwork)
 
-        if (!WiredVpnService.tunDevicePresent()) {
+        if (!WiredVpnTun.tunDevicePresent()) {
             val reason = "no TUN device node (no /dev/tun, no /dev/net/tun); the kernel has no TUN support"
             lastWiredAttachFailure = reason
             debugLog("wired TUN device node missing: $reason")
@@ -4313,12 +4312,12 @@ class CarPlayController(
         var tun = requestWiredTun(WIRED_VPN_TUN_TIMEOUT_MILLIS)
         if (tun == null) {
 
-            val firstReason = WiredVpnService.lastFailure()
+            val firstReason = WiredVpnTun.lastFailure()
             debugLog("wired VPN TUN unavailable${firstReason?.let { ": $it" } ?: ""}; reopening once")
             tun = requestWiredTun(WIRED_VPN_TUN_REOPEN_TIMEOUT_MILLIS)
             if (tun == null) {
 
-                val reason = WiredVpnService.lastFailure()
+                val reason = WiredVpnTun.lastFailure()
                 lastWiredAttachFailure = reason
                 debugLog("wired VPN TUN unavailable after reopen${reason?.let { ": $it" } ?: ""}")
                 ncm.close()
@@ -4544,13 +4543,7 @@ class CarPlayController(
 
         wiredKernelNcm = null
 
-        timedStep("WiredVpnTun") { WiredVpnService.shutdownTun() }
-
-        try {
-            appContext.stopService(Intent(appContext, WiredVpnService::class.java))
-        } catch (error: Throwable) {
-            debugLog("wired VPN service stop failed: ${error.message}")
-        }
+        timedStep("WiredVpnTun") { WiredVpnTun.stop(appContext) }
 
         if (restoreNetwork) {
             val dnsReachable = try {

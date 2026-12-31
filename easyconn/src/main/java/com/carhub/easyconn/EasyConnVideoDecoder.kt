@@ -2,6 +2,7 @@ package com.carhub.easyconn
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Build
 import android.view.Surface
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -304,7 +305,15 @@ class EasyConnVideoDecoder(
         // 真亿连用 dequeueInputBuffer(-1) 阻塞等缓冲；这里 10ms 超时轮询，效果一致且退出更可控
         val idx = try { c.dequeueInputBuffer(10_000L) } catch (_: Throwable) { -1 }
         if (idx < 0) return false
-        val buf = try { c.getInputBuffer(idx) } catch (_: Throwable) { null }
+        val buf = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                c.getInputBuffer(idx)
+            } else {
+                // API 16-20 没有 getInputBuffer：用 getInputBuffers() 数组按索引取（否则老车机永远拿不到输入缓冲、无画面）。
+                @Suppress("DEPRECATION")
+                c.inputBuffers.getOrNull(idx)
+            }
+        } catch (_: Throwable) { null }
         if (buf == null) {
             runCatching { c.queueInputBuffer(idx, 0, 0, 0L, 0) }
             return false

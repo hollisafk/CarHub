@@ -169,7 +169,15 @@ class MainActivity : Activity() {
         root = FrameLayout(this).apply { setBackgroundColor(io.github.gcbond.openhc.ui.Palette.Background) }
         setContentView(root)
 
-        if (savedInstanceState == null) handleLaunch(intent)
+        if (savedInstanceState == null) {
+            handleLaunch(intent)
+            // 统一设置入口：从 Hub「按端设置」进来时直达 HiCar 设置页。
+            if (io.github.gcbond.openhc.common.HubSettings.requested(intent) ==
+                io.github.gcbond.openhc.common.HubSettings.HICAR
+            ) {
+                openSettings()
+            }
+        }
         observe()
         applyRootInsets()
         // 安卓 14（目标版本 34）起，动态注册的自定义广播接收器必须显式写导出标志，否则注册时直接抛
@@ -248,6 +256,9 @@ class MainActivity : Activity() {
             runCatching { io.github.gcbond.openhc.usb.UsbBluetooth.stop() }
             io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
                 io.github.gcbond.openhc.common.ExternalBtHub.HICAR,
+            )
+            io.github.gcbond.openhc.common.WirelessResourceHub.shutdown(
+                io.github.gcbond.openhc.common.WirelessResourceHub.HICAR,
             )
         }
         super.onDestroy()
@@ -449,7 +460,7 @@ class MainActivity : Activity() {
 
     /** 顶上太阳 / 月亮切换：设置里记下来，重画当前页（配色是 `get()` 属性，重画时才读）。 */
     private fun applyTheme(dark: Boolean) {
-        // 合并版：写的是三处共用的那份偏好（ThemePrefs），CarPlay 侧和入口页下次进来就是同一套颜色。
+        // 合并版：写的是四端共用的那份偏好（ThemePrefs），其余各端下次进来就是同一套颜色。
         io.github.gcbond.openhc.common.ThemePrefs.save(this, dark)
         renderCurrent()
         applyBarAppearance()
@@ -681,11 +692,17 @@ class MainActivity : Activity() {
         val app = application as OpenHcApp
         val wired = app.connection.state.value
         val w = app.wireless.state.value
+        val effectiveBt = io.github.gcbond.openhc.connection.BluetoothChannel.choice(this).address
+        val btApplied = effectiveBt != null && (
+            app.wirelessIfCreated?.activeBluetoothAddress().equals(effectiveBt, ignoreCase = true) ||
+                app.connection.activeBluetoothAddress().equals(effectiveBt, ignoreCase = true)
+            )
         val changed = ReconnectReminder.changed(
             before,
             pendingSettingsSnapshot(),
             wiredActive = ReconnectReminder.wiredUsesOldSettings(wired.phase),
             wirelessActive = ReconnectReminder.wirelessUsesOldSettings(w.phase),
+            appliedImmediately = if (btApplied) setOf(PendingSetting.BLUETOOTH_ADDRESS) else emptySet(),
         )
         if (changed.isNotEmpty()) showReconnectReminder(changed, w.phase == WirelessPhase.PROJECTING)
     }
@@ -834,6 +851,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 无线资源（热点 / 系统蓝牙广播 / 无线会话）四端共用一份：进 HiCar 先拿到使用权，
+        // 顺带把 CarPlay / CarLink / 亿连 那侧真停掉，别两边同时占着 Wi-Fi 和蓝牙。
+        io.github.gcbond.openhc.common.WirelessResourceHub.acquire(
+            io.github.gcbond.openhc.common.WirelessResourceHub.HICAR,
+        )
         // 外置蓝牙由公共管理器排号：进 HiCar 就先拿到 dongle（把 CarPlay / CarLink 那侧
         // 真停掉再接手）。走系统蓝牙时（公共设置里没开外置蓝牙）不抢。
         if (io.github.gcbond.openhc.common.BluetoothPrefs.external(this)) {

@@ -35,6 +35,8 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+        // 权限统一声明在 app Manifest，库模块单独检查时不可见。
+        disable += "MissingPermission"
     }
 }
 

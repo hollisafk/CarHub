@@ -99,8 +99,7 @@ object ThemePrefs {
 
     /** 启动时或进界面前读一次。 */
     fun load(context: Context): Boolean {
-        dark = context.applicationContext
-            .getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        dark = CarHubPrefs.of(context.applicationContext, FILE)
             .getBoolean(KEY_DARK, true)
         return dark
     }
@@ -108,8 +107,7 @@ object ThemePrefs {
     /** 切换并持久化。调用方负责重建自己的界面；其它界面下次进来自然就是新颜色。 */
     fun save(context: Context, value: Boolean) {
         dark = value
-        context.applicationContext
-            .getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        CarHubPrefs.of(context.applicationContext, FILE)
             .edit()
             .putBoolean(KEY_DARK, value)
             .apply()

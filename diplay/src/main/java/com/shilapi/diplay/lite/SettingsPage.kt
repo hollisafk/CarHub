@@ -118,6 +118,8 @@ class SettingsPage(private val activity: MainActivity) {
 
     private lateinit var cbNoCoalesce: CheckBox
 
+    private lateinit var cbAutoVideo: CheckBox
+
     private lateinit var cbVideoTexture: CheckBox
 
     private lateinit var cbWiredKernelNcm: CheckBox
@@ -473,6 +475,18 @@ class SettingsPage(private val activity: MainActivity) {
     /** 画面设置：分辨率、状态栏位置、纵横比、方向、帧率、解码方式、清晰度。 */
     private fun buildPictureGroup(column: LinearLayout) {
         column.addView(sectionLabel("画面设置"), block(top = dip(16), bottom = dip(4)))
+        cbAutoVideo = checkbox("自动画面适配（重连生效）")
+        column.addView(cbAutoVideo, block(bottom = dip(2)))
+        column.addView(
+            TextView(activity).apply {
+                text = "开启：按本机硬解能力自动挑分辨率/帧率，收到视频却无首帧或持续掉帧时自动降一档重连并记住可用参数；" +
+                    "此时「分辨率自定义」与手动分辨率不生效，以整块车机屏幕为基准。\n" +
+                    "关闭：严格按下面的分辨率自定义 / 纵横比设定 / 帧率走。软件解码或 API 低于 21 的老车机始终按手动设置。"
+                setTextColor(Ui.SUB)
+                textSize = 12f
+            },
+            block(top = dip(2), bottom = dip(6)),
+        )
         inputScale = buildValueRow(column, "分辨率自定义", "${LiteConfig.MIN_SCALE_PERCENT}% - ${LiteConfig.MAX_SCALE_PERCENT}%") { applyScale(it) }
 
         column.addView(subSectionLabel("状态栏位置"), block(top = dip(8), bottom = dip(2)))
@@ -1554,6 +1568,8 @@ class SettingsPage(private val activity: MainActivity) {
 
         cbNoCoalesce.isChecked = config.videoNoCoalesce
 
+        cbAutoVideo.isChecked = config.autoVideo
+
         cbVideoTexture.isChecked = config.videoTextureView
 
         cbWiredKernelNcm.isChecked = config.wiredKernelNcmExperiment
@@ -1659,6 +1675,8 @@ class SettingsPage(private val activity: MainActivity) {
                 audioPrebuffer = cbPrebuffer.isChecked,
 
                 videoNoCoalesce = cbNoCoalesce.isChecked,
+
+                autoVideo = cbAutoVideo.isChecked,
 
                 videoTextureView = cbVideoTexture.isChecked,
 

@@ -1,5 +1,33 @@
 # 更新记录
 
+## 1.0.3（4）
+
+新增应用内自动更新，统一顶栏与 CarHub 品牌，亿连补齐意外断流自动回到扫码页；由 1.0.2（3）升级，可直接覆盖安装。
+
+**应用内自动更新（GitHub Releases）**
+
+- 进首页每 24 小时静默检查一次（设置页可关），发现新版本弹自绘 Brand 风格对话框：立即更新 / 后台更新 / 稍后再说 / 跳过此版本；设置页新增「软件更新」卡片，可手动检查。
+- 直连 GitHub 5 秒超时自动回退 `gh-proxy.com` 镜像（API 与安装包）；下载后校验包名、签名证书、构建号及说明里的 SHA-256，再交系统安装器。
+- 「后台更新」在下载校验通过后自动拉起安装器；缺「安装未知应用」权限时授权返回首页自动重试；投屏中不自动安装。
+- Android 7.0+ 走 FileProvider（`filesDir/update`），更低版本走 `file://`；更新说明写明软件开源免费与仓库地址。
+
+**品牌与界面统一**
+
+- 全部用户可见的 `OpenHC` 文案统一为 `CarHub`（应用名、通知、提示与说明共 10 个资源文件、入口页版本说明），日志导出目录改为 `/sdcard/CarHub/`；线程名、VPN 会话名、蓝牙广播名等技术标识保持不变。
+- HiCar 首页/中转/接收页顶栏（合并版）改为左侧「‹ 首页」、右侧主题切换 + 胶囊齿轮设置，去掉 HC 图标与 OpenHC 标题；TopBar 右侧组靠右对齐并保留控件自带尺寸，修正入口页与 CarLink 设置齿轮胶囊被压扁。
+
+**亿连（EasyConn）**
+
+- 删除扫码页「主动邀约最近设备」全部死代码（`CarbitP2pGo` / `EasyConnManager` / `EasyConnActivity`），不再无效 discover/connect 与写偏好。
+- 意外断流自动恢复：`CarbitSessionServer` 记录最近收帧时间并启动空闲看门狗（`carbit.cfg` 的 `idle`，默认 10 秒、每秒检查一次、0 关闭），配合投屏中每 2 秒轮询 P2P 客户端数（连续 2 次为空且本会话见过客户端才判定），断流后关闭反向/辅助通道并走 `onSessionEnd` 自动回到扫码页。
+- 会话结束时一并清理 P2C / RV / CTRL 辅助通道，修复 socket 泄漏。
+
+**架构与稳定性**
+
+- 新增 `common/WirelessResourceHub`：四端共用的无线资源协调器（蓝牙广播、热点、P2P 组单真值，后台交接线程避免阻塞主线程），附单元测试。
+- 车机蓝牙地址保存后即时生效，无需重启；HiCar 有线 VPN 服务下沉到 `platform` 并拆出 `LinkLocalTun` / `WiredVpnTun` 复用，CarPlay 共用同一 `WiredVpnService`。
+- 统一日志入口 `CarHubLog`（时间格式改 ThreadLocal），亿连日志合并帧刷新与折叠只更新预览；`AutoVideo` 低版本回退与设置页开关；补齐亿连 API 16–20 兼容与 common lint 清零。
+
 ## 1.0.2（3）
 
 新增第四个接收端「亿连（EasyConn / CarbitLink）」，由 1.0.1（2）升级，可直接覆盖安装。

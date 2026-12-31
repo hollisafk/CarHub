@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.settings
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.Context
 
@@ -14,7 +15,7 @@ import android.content.Context
  * [serverIp]：接收模式要连的中转设备 IP（同一网段或有线连接）。
  */
 class RelayPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs = CarHubPrefs.of(context.applicationContext, FILE)
 
     /** 运行模式：车机 / 中转 / 接收。 */
     var mode: Int

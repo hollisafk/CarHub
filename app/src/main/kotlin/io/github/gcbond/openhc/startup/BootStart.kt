@@ -1,4 +1,5 @@
 package io.github.gcbond.openhc.startup
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import android.content.ComponentName
 import android.content.Context
@@ -171,7 +172,7 @@ internal object BootStart {
     private fun receiver(context: Context) = ComponentName(context, BootStartReceiver::class.java)
 
     private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        CarHubPrefs.of(context.applicationContext, PREFS_FILE)
 
     private val PLUGGED_MODES = setOf(PhoneUsbMode.NORMAL, PhoneUsbMode.USB_DEBUGGING)
     private const val PREFS_FILE = "openhc-boot"

@@ -1,6 +1,8 @@
 package com.shilapi.diplay.lite
+import io.github.gcbond.openhc.common.CarHubPrefs
 
 import io.github.gcbond.openhc.common.AppPermissions
+import io.github.gcbond.openhc.common.HubSettings
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -49,7 +51,7 @@ import com.shilapi.xcertplay.usbbt.UsbBinderGate
 import com.shilapi.xcertplay.usbbt.UsbBtRetryPolicy
 import com.shilapi.xcertplay.usbbt.UsbBtStandby
 import com.shilapi.xcertplay.network.CarHotspotStatus
-import com.shilapi.xcertplay.network.WiredVpnService
+import io.github.gcbond.openhc.platform.net.WiredVpnTun
 import kotlin.math.abs
 
 class MainActivity : Activity() {
@@ -192,7 +194,7 @@ class MainActivity : Activity() {
                 android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
             }.getOrDefault(false)
             val apReady = !config.bootAutoHotspot || runCatching {
-                val wifi = getSystemService(WIFI_SERVICE) as? android.net.wifi.WifiManager
+                val wifi = applicationContext.getSystemService(WIFI_SERVICE) as? android.net.wifi.WifiManager
                 val state = wifi?.let {
                     android.net.wifi.WifiManager::class.java.getMethod("getWifiApState").invoke(it) as Int
                 } ?: -1
@@ -325,6 +327,10 @@ class MainActivity : Activity() {
 
         requestRequiredRuntimePermissions()
         bootstrapNetworkAdb()
+        // 统一设置入口：从 Hub「按端设置」进来时直达 CarPlay 设置页。
+        if (savedInstanceState == null && HubSettings.requested(intent) == HubSettings.CARPLAY) {
+            setPage("settings")
+        }
     }
 
     private fun requestRequiredRuntimePermissions() {
@@ -446,6 +452,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 无线资源（热点 / 系统蓝牙广播 / 无线会话）四端共用一份：进 CarPlay 先拿到使用权，
+        // 顺带把 HiCar / CarLink / 亿连 那侧真停掉，别两边同时占着 Wi-Fi 和蓝牙。
+        io.github.gcbond.openhc.common.WirelessResourceHub.acquire(
+            io.github.gcbond.openhc.common.WirelessResourceHub.CARPLAY,
+        )
         LiteLog.log("ui", "onResume")
 
         hideSystemBars()
@@ -654,6 +665,9 @@ class MainActivity : Activity() {
             // 真离开 CarPlay 时不能把 dongle 使用权留给已经不存在的自己。
             io.github.gcbond.openhc.common.ExternalBtHub.shutdown(
                 io.github.gcbond.openhc.common.ExternalBtHub.CARPLAY,
+            )
+            io.github.gcbond.openhc.common.WirelessResourceHub.shutdown(
+                io.github.gcbond.openhc.common.WirelessResourceHub.CARPLAY,
             )
         } else {
             LiteLog.log("usbdongle", "Activity 重建：保留常驻广播（g=${UsbBtStandby.generationSnapshot}）")
@@ -1936,7 +1950,7 @@ class MainActivity : Activity() {
     }
 
     private fun switchToWirelessFromGuide() {
-        val saved = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_CHANNEL_KEY, null)
+        val saved = CarHubPrefs.of(this, SESSION_PREFS).getString(SESSION_CHANNEL_KEY, null)
 
         val channel = when (saved) {
             "relay" -> "relay"
@@ -1948,17 +1962,12 @@ class MainActivity : Activity() {
     }
 
     private fun ensureCleanVpnState(origin: String = "启动") {
-        if (!WiredVpnService.hasResidual()) {
+        if (!WiredVpnTun.hasResidual()) {
             LiteLog.log("ui", "VPN 状态检测[$origin]：无残留（无存量 TUN fd、服务未在世），跳过清理")
             return
         }
         try {
-            WiredVpnService.shutdownTun()
-        } catch (error: Throwable) {
-            LiteLog.log("ui", "VPN 状态检测[$origin]：TUN 残留清理异常（忽略）${error.message}")
-        }
-        try {
-            stopService(Intent(this, WiredVpnService::class.java))
+            WiredVpnTun.stop(this)
             LiteLog.log("ui", "VPN 状态检测[$origin]：检测到残留，已强制清理（TUN fd + 服务）")
         } catch (error: Throwable) {
             LiteLog.log("ui", "VPN 状态检测[$origin]：服务残留清理异常（忽略）${error.message}")
@@ -2056,7 +2065,7 @@ class MainActivity : Activity() {
         AnchorLog.beginConnect()?.let { LiteLog.log("anchor", it) }
         LiteConfig.saveAppliedVideoKey(this, videoKey)
 
-        getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
+        CarHubPrefs.of(this, SESSION_PREFS)
             .edit()
             .putString(SESSION_CHANNEL_KEY, channel)
             .apply()
@@ -2289,6 +2298,15 @@ class MainActivity : Activity() {
 
     private fun maybeAutoConnect() {
         if (autoConnectTried) return
+
+        // 上一端（HiCar / CarLink / 亿连）的无线栈还在交接收尾：主线程上不阻塞，稍后重试自动连接。
+        if (io.github.gcbond.openhc.common.WirelessResourceHub.isHandoffPending(
+                io.github.gcbond.openhc.common.WirelessResourceHub.CARPLAY,
+            )
+        ) {
+            handler.postDelayed({ maybeAutoConnect() }, 80L)
+            return
+        }
 
         if (autostartWaitActive) return
         if (LiteState.phase != LiteState.Phase.IDLE) return
@@ -2553,7 +2571,7 @@ class MainActivity : Activity() {
 
     private fun currentSessionChannel(): String? =
         if (LiteState.running) {
-            getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_CHANNEL_KEY, null)
+            CarHubPrefs.of(this, SESSION_PREFS).getString(SESSION_CHANNEL_KEY, null)
         } else {
             null
         }
