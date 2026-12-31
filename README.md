@@ -4,6 +4,8 @@ CarHub 是面向 Android 车机的 **HiCar / CarPlay / CarLink / 亿连接收端
 
 > CarHub 是社区衍生与整合项目，并非 Apple、华为、OpenHC、DiPlay、领克、吉利或任何车企的官方产品，也未获得其认可。CarPlay、HiCar、CarLink 及相关商标归其各自权利人所有。
 
+**当前 Release：v1.0.2（构建号 3）** · 最新版本包含独立的亿连接收端，以及低版本安卓兼容清理与四端界面统一。
+
 ## 来源与许可
 
 CarHub 由四套接收端整合而来，各自来源如下：
@@ -55,7 +57,7 @@ CarHub 由四套接收端整合而来，各自来源如下：
 
 ## 致谢
 
-感谢三套接收端上游的作者与贡献者：
+感谢三套接收端上游及社区的作者与贡献者：
 
 - [LinkeZhang/OpenHC](https://github.com/LinkeZhang/OpenHC) —— HiCar 接收端及安卓 4.x 兼容适配；
 - [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) —— CarPlay 接收端及其协议实现；

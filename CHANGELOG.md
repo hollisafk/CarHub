@@ -10,12 +10,13 @@
 - 亿连连接说明：车机端本身不依赖蓝牙，但小米 CarWith 需手机先连任意蓝牙设备（蓝牙耳机 / 音箱等均可），再选「扫码连接」；已写入亿连页提示、步骤与 README。
 - 扫码连接：车机当 Wi-Fi Direct GO，支持 2.4GHz（默认，兼容 CarWith）/ 5GHz 切换、GO 保活、主动邀约、自动接受系统连接邀请弹窗；蓝牙 RFCOMM 握手取 P2P 信息。
 - 热点连接：车机开 LocalOnlyHotspot / SoftAP，或连手机热点；与 P2P GO 按射频互斥显式启停。
-- 会话服务 10930 / 10922 / 10921 / 10920，mDNS 公告 `_EasyConn._tcp`，H.264 / JPEG 投屏、音频与触控回传；界面沿用 `Brand` / `HubChrome` / `ThemePrefs` 与 ‹ 首页统一顶栏。
+- 会话服务 10930 / 10922 / 10921 / 10920，mDNS 公告 `_EasyConn._tcp`，H.264 / JPEG 投屏、音频与触控回传；界面沿用 `Brand` / `HubChrome` / `ThemePrefs` 与首页统一顶栏。
 
 **重构与修复**
 
-- 抽取 `BaseForegroundService`、`common/LinkLocalMac`、`platform/bluetooth/RfcommIo` 公共逻辑，补 `HexTest`；以首页为基准统一三端主题切换、设置按钮与文字展示。
+- 抽取 `BaseForegroundService`、`common/LinkLocalMac`、`platform/bluetooth/RfcommIo` 公共逻辑，补 `HexTest`；以首页为基准统一四端主题切换、设置按钮与文字展示。
 - CarLink 自建 P2P 组固定 2.4GHz ch6 社交信道并启用持久组，避免手机扫不到 5G GO 或空组约 10s 被框架拆掉；清掉已平移到亿连模块的未接入 P2P 代码与调试残留。
+- 清理低版本安卓兼容残留与未使用资源，统一 HiCar / CarPlay / CarLink / 亿连的界面和操作文案。
 
 ## 1.0.1（2）
 
