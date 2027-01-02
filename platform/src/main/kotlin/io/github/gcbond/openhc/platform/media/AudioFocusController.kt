@@ -17,6 +17,8 @@ import java.util.EnumMap
  * - 线程：所有方法任意线程调用、不阻塞；决策和安卓调用都在自己的线程上串行做，[Listener] 也在那个线程上回调。
  * - 安卓 8.0 起每个用途一份 `AudioFocusRequest`（带音轨同样的 AudioAttributes；媒体允许「稍后给」，
  *   压低交给系统做）；更低的版本用老接口按流类型申请，压低由我们自己做。
+ * - 安卓 8.0 以下系统申请总是先回「拿到」，别的应用再申请就把我们顶掉；刚拿到就被顶掉时策略会让媒体改按
+ *   「短暂」重新申请（见 [AudioFocusPolicy]），这里照它给的 gain 发就行。
  * - [close] 放掉全部焦点、停线程；之后的调用都不再生效。
  */
 class AudioFocusController(context: Context, private val listener: Listener) : Closeable {
@@ -41,7 +43,10 @@ class AudioFocusController(context: Context, private val listener: Listener) : C
     private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val thread = HandlerThread("OpenHC-AudioFocus").also { it.start() }
     private val handler = Handler(thread.looper)
-    private val policy = AudioFocusPolicy(systemDucks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+    private val policy = AudioFocusPolicy(
+        systemDucks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+        legacyFocus = Build.VERSION.SDK_INT < Build.VERSION_CODES.O,
+    )
 
     // 以下只在自己的线程上访问。
     private val listeners = EnumMap<AudioUsage, AudioManager.OnAudioFocusChangeListener>(AudioUsage::class.java)

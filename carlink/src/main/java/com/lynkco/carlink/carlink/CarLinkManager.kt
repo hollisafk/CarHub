@@ -1427,10 +1427,10 @@ class CarLinkManager(
             vivoDualSwapActive = false
             applySinkSurfaces()
         }
-        // Always request full stream resolution (1920x1080) for ch=7236; never pass the portrait-split
-        // or fit-center TextureView size (e.g. 377x856 or 1607x904) into InvokeApp.
-        val w = lastVideoW.coerceAtLeast(1920)
-        val h = lastVideoH.coerceAtLeast(1080)
+        // 中控 ch=7236 按车机真实屏幕尺寸请求显示，不要传竖屏分栏/居中适配后的 TextureView 尺寸
+        // （如 377x856 或 1607x904）；也不能写死 1920x1080，否则 1920x720 宽屏车机两侧会留黑边。
+        val w = if (lastVideoW >= 1280) lastVideoW else 1920
+        val h = if (lastVideoH >= 480) lastVideoH else 1080
         val pkg = app.packageName.ifBlank {
             if (app.label.contains("高德")) "com.autonavi.minimap"
             else if (app.label.contains("百度")) "com.baidu.BaiduMap"
@@ -2042,8 +2042,12 @@ class CarLinkManager(
         wm.defaultDisplay.getRealMetrics(dm)
         val rawW = maxOf(dm.widthPixels, dm.heightPixels)
         val rawH = minOf(dm.widthPixels, dm.heightPixels)
-        val w = if (rawW >= 1920) rawW else 1920
-        val h = if (rawH >= 1080) rawH else 1080
+        // 按车机真实屏幕尺寸下发，不能再照搬领克 820A 的 1920x1080 写死：
+        // 宽屏车机（如 1920x720）若收到 1920x1080，手机就会把虚拟屏建成 16:9，
+        // 投屏画面只能居中显示，两边留黑边（无法全屏）。异常小尺寸才退回 1920x1080。
+        val detected = rawW >= 1280 && rawH >= 480 && rawW <= 4096 && rawH <= 2560
+        val w = if (detected) rawW else 1920
+        val h = if (detected) rawH else 1080
         lastVideoW = w
         lastVideoH = h
         val macStr = try {
@@ -2059,11 +2063,11 @@ class CarLinkManager(
         }
         return IccoaProto.CarConfigSpec(
             carBrMac = realMac,
-            screenWidth = 1920,
-            screenHeight = 1080,
+            screenWidth = w,
+            screenHeight = h,
             dpi = prefs.dpi,
-            videoWidth = 1920,
-            videoHeight = 1080,
+            videoWidth = w,
+            videoHeight = h,
             fps = prefs.fps,
             supportP2p = if (wifi24g.transportReady) wifi24g.connectType == 1 else prefs.wirelessMode != WirelessMode.SOFTAP_ONLY,
             supportSoftAp = if (wifi24g.transportReady) wifi24g.connectType == 2 else prefs.wirelessMode != WirelessMode.P2P_ONLY,

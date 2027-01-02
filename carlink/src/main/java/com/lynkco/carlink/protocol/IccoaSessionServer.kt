@@ -153,13 +153,17 @@ class IccoaSessionServer(
         rotation: Int = 1,
         windowType: Int = 1,
     ) {
-        val alignedW = if (castChannelId == IccoaProto.Ports.RTSP_PRIMARY) {
-            1920
+        val isPrimary = castChannelId == IccoaProto.Ports.RTSP_PRIMARY
+        // 中控按调用方给的真实屏参（CarLinkManager.lastVideoW/H，已按车机屏幕探测）下发；
+        // 之前写死 1920x1080，1920x720 宽屏车机上手机把应用窗口建成 16:9，左右留黑边。
+        val cfg = if (isPrimary && !(width >= 1280 && height >= 480)) carConfigProvider() else null
+        val alignedW = if (isPrimary) {
+            if (width >= 1280 && height >= 480) width else (cfg?.videoWidth ?: 1920)
         } else {
             if (width > 0) ((width / 16) * 16).coerceAtLeast(16) else 1280
         }
-        val alignedH = if (castChannelId == IccoaProto.Ports.RTSP_PRIMARY) {
-            1080
+        val alignedH = if (isPrimary) {
+            if (width >= 1280 && height >= 480) height else (cfg?.videoHeight ?: 1080)
         } else {
             if (height > 0) ((height / 16) * 16).coerceAtLeast(16) else 720
         }

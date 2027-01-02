@@ -1069,9 +1069,11 @@ class ProjectionActivity : AppCompatActivity(), CarLinkManager.Listener {
 
             // Preserve exact 1:1 aspect ratio so 1920x1080 is never squished vertically into 1920x904.
             // Ignore stale portrait-mirror dimensions (e.g. 1080x476) while transitioning back to landscape.
+            // 视频尺寸还没上报时按整屏铺满（不能默认 1920x1080：宽屏车机会先被算成 16:9 居中，
+            // TextureView 首帧尺寸传给手机后，手机就按 16:9 建虚拟屏，两侧永久留黑边）。
             val useRaw = rawW >= 1280 && rawH >= 640
-            val srcW = if (useRaw) rawW else 1920
-            val srcH = if (useRaw) rawH else 1080
+            val srcW = if (useRaw) rawW else rootW.coerceAtLeast(1)
+            val srcH = if (useRaw) rawH else rootH.coerceAtLeast(1)
             val videoAspect = srcW.toFloat() / srcH.toFloat()
             val containerAspect = rootW.toFloat() / rootH.toFloat().coerceAtLeast(1f)
             val fitW: Int

@@ -2,6 +2,7 @@ package com.carhub.easyconn
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
 import org.json.JSONObject
@@ -191,11 +192,20 @@ class EasyConnAudioPlayer(private val log: (String) -> Unit) {
                     }
                     .build()
             } else {
+                // 安卓 6.0 以下没有 AudioTrack.Builder，只能走老构造函数——而且必须是「六参」那个：
+                //   AudioTrack(streamType, sampleRateInHz, channelConfig, audioFormat, bufferSizeInBytes, mode)
+                // 不能调七参重载：它其实是 (streamType, 采样率, 声道, 编码, 缓冲, 模式, 会话)，
+                // 把 USAGE_MEDIA(=1) 当流类型、CONTENT_TYPE_MUSIC(=2) 当采样率传进去，安卓 5.1 会直接抛
+                // IllegalArgumentException("Invalid sample rate 2")，被外层 catch 吞掉 → 连上却一直没声音。
+                // 这里与 CarLink 的 AudioTrackCompat 保持一致：低版本按 STREAM_MUSIC 申请。
                 @Suppress("DEPRECATION")
                 AudioTrack(
-                    AudioAttributes.USAGE_MEDIA,
-                    AudioAttributes.CONTENT_TYPE_MUSIC,
-                    sampleRate, mask2, encoding, bufSize, AudioTrack.MODE_STREAM,
+                    AudioManager.STREAM_MUSIC,
+                    sampleRate,
+                    mask2,
+                    encoding,
+                    bufSize,
+                    AudioTrack.MODE_STREAM,
                 )
             }
         } catch (t: Throwable) {
@@ -203,6 +213,11 @@ class EasyConnAudioPlayer(private val log: (String) -> Unit) {
             null
         }
         if (t != null) {
+            if (t.state != AudioTrack.STATE_INITIALIZED) {
+                log("[Audio] AudioTrack 未就绪 state=${t.state} api=${Build.VERSION.SDK_INT}")
+                runCatching { t.release() }
+                return
+            }
             var effectiveBufFrames = 0
             if (Build.VERSION.SDK_INT >= 26) {
                 try {
@@ -212,9 +227,11 @@ class EasyConnAudioPlayer(private val log: (String) -> Unit) {
                 } catch (_: Throwable) {}
             }
             trackCreatedAt = System.currentTimeMillis()
-            try { t.play() } catch (_: Throwable) {}
+            try { t.play() } catch (e: Throwable) {
+                log("[Audio] AudioTrack play 失败 ${e.javaClass.simpleName}: ${e.message}")
+            }
             track = t
-            log("[Audio] AudioTrack 已启动 rate=$sampleRate ch=$channels fmt=$encoding buf=$bufSize effFrames=$effectiveBufFrames")
+            log("[Audio] AudioTrack 已启动 api=${Build.VERSION.SDK_INT} rate=$sampleRate ch=$channels fmt=$encoding buf=$bufSize effFrames=$effectiveBufFrames")
         }
     }
 

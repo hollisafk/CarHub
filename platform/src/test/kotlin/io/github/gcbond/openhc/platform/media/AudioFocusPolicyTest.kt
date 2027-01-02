@@ -450,4 +450,85 @@ class AudioFocusPolicyTest {
         policy.granted(policy.phoneRequested(media, 10_000), 10_000)
         assertEquals(emptyList(), policy.assistantStateChanged(true, 11_000), "新会话里助手没有单独一路，不压媒体")
     }
+
+    // ---------------- 老系统（安卓 8.0 以下）刚拿到就被抢 ----------------
+
+    /**
+     * 安卓 5.1 车机实测：每次拿到媒体长期焦点 30～400ms 后系统就通知长期失去（车机上别的应用反手又申请）。
+     * 刚拿到就被抢不算真的被抢：不静音、不放弃、不告诉手机，直接改按「短暂」重新申请。
+     */
+    @Test
+    fun quickLossOnOldSystemsReacquiresAsTransientInsteadOfStoppingThePhone() {
+        val policy = AudioFocusPolicy(systemDucks = false, legacyFocus = true)
+        policy.granted(policy.phoneRequested(media, 0), 0)
+        assertEquals(
+            listOf(Command.Request(media, Gain.TRANSIENT)),
+            policy.focusChanged(media, Change.LOSS, 126),
+            "刚拿到 126ms 就被抢：不静音、不告诉手机，改按短暂重新申请",
+        )
+        assertTrue(policy.holds(media), "还在替手机拿着")
+        assertEquals(emptyList(), policy.requestResult(media, Result.GRANTED, 130))
+        assertEquals(emptyList(), policy.phoneRequested(media, 400, Gain.GAIN), "手机再要长期也不升级回去")
+        // 兜底之后拿着超过窗口就正常放着；之后别的应用真的长期拿走才停下。
+        assertEquals(
+            listOf(Command.Volume(media, Level.MUTED), Command.Abandon(media), Command.NotifyPhone(PhoneChange.LOST)),
+            policy.focusChanged(media, Change.LOSS, 5_000),
+        )
+        // 手机再点播放：这次连接直接按短暂申请，不先撞一次。
+        assertEquals(listOf(Command.Request(media, Gain.TRANSIENT)), policy.phoneRequested(media, 6_000))
+    }
+
+    /** 改成「短暂」还被连着抢：最多重试 MAX_BOUNCES 次，再被抢就照常告诉手机停下，不会无限来回抢。 */
+    @Test
+    fun repeatedBouncesGiveUpAfterTheLimit() {
+        val policy = AudioFocusPolicy(systemDucks = false, legacyFocus = true)
+        policy.granted(policy.phoneRequested(media, 0), 0)
+        var t = 100L
+        repeat(AudioFocusPolicy.MAX_BOUNCES) {
+            assertEquals(listOf(Command.Request(media, Gain.TRANSIENT)), policy.focusChanged(media, Change.LOSS, t))
+            policy.requestResult(media, Result.GRANTED, t + 1)
+            t += 100
+        }
+        assertEquals(
+            listOf(Command.Volume(media, Level.MUTED), Command.Abandon(media), Command.NotifyPhone(PhoneChange.LOST)),
+            policy.focusChanged(media, Change.LOSS, t),
+        )
+        assertTrue(!policy.holds(media))
+    }
+
+    /** 拿到好一阵子之后才被抢（用户真去开了车机收音机）：马上停下，不重试。 */
+    @Test
+    fun aLossWellAfterTheGrantStillStopsOnOldSystems() {
+        val policy = AudioFocusPolicy(systemDucks = false, legacyFocus = true)
+        policy.granted(policy.phoneRequested(media, 0), 0)
+        assertEquals(
+            listOf(Command.Volume(media, Level.MUTED), Command.Abandon(media), Command.NotifyPhone(PhoneChange.LOST)),
+            policy.focusChanged(media, Change.LOSS, 1_201),
+        )
+    }
+
+    /** 新系统（安卓 8.0 起）行为不变：立刻按长期失去处理。 */
+    @Test
+    fun modernSystemsStillStopImmediatelyOnQuickLoss() {
+        val policy = AudioFocusPolicy(systemDucks = true)
+        policy.granted(policy.phoneRequested(media, 0), 0)
+        assertEquals(
+            listOf(Command.Volume(media, Level.MUTED), Command.Abandon(media), Command.NotifyPhone(PhoneChange.LOST)),
+            policy.focusChanged(media, Change.LOSS, 100),
+        )
+    }
+
+    /** 手机中途放弃（暂停）时兜底状态正常释放；重新播放仍按短暂申请；换了数据会话重新判断。 */
+    @Test
+    fun fallbackStillReleasesWhenThePhoneGivesUp() {
+        val policy = AudioFocusPolicy(systemDucks = false, legacyFocus = true)
+        policy.granted(policy.phoneRequested(media, 0), 0)
+        policy.focusChanged(media, Change.LOSS, 100)
+        policy.requestResult(media, Result.GRANTED, 101)
+        assertEquals(emptyList(), policy.phoneAbandoned(media, 1_000))
+        assertEquals(listOf(Command.Abandon(media)), policy.onTick(1_000 + AudioFocusPolicy.MEDIA_RELEASE_MILLIS))
+        assertEquals(listOf(Command.Request(media, Gain.TRANSIENT)), policy.phoneRequested(media, 3_000))
+        policy.releaseAll()
+        assertEquals(listOf(Command.Request(media, Gain.GAIN)), policy.phoneRequested(media, 4_000))
+    }
 }

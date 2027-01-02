@@ -1650,8 +1650,10 @@ class WfdStreamSink(
 
     private fun initCodecLocked(targetSurface: Surface, w: Int, h: Int) {
         val isClusterLowBw = channelId == 2 && lowBandwidthClusterProvider()
-        val codecW = if (isClusterLowBw) 1280 else 1920
-        val codecH = if (isClusterLowBw) 480 else 1080
+        // 中控按真实屏幕尺寸（attachSurface 传入的 TextureView 尺寸，1920x720 宽屏车机就是 1920x720）
+        // 配置解码器；手机 H.264 码流本身自带 SPS，这里只是给解码器一个准确的初始尺寸。
+        val codecW = if (isClusterLowBw) 1280 else if (w in 1280..3840) w else 1920
+        val codecH = if (isClusterLowBw) 480 else if (h in 480..2160) h else 1080
         val maxInputSize = if (isClusterLowBw) 512 * 1024 else 2 * 1024 * 1024
         val targetFps = primaryFpsProvider().coerceIn(30, 60)
         // Avoid Short.MAX_VALUE (32767) which exhausts MSM8996 Venus VDEC concurrent budget and

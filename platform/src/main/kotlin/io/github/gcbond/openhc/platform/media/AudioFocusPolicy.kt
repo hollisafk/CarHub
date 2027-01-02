@@ -36,9 +36,15 @@ package io.github.gcbond.openhc.platform.media
  *   变化（申请长期 → 长期失去，短暂 → 暂时失去，短暂并压低别人 → 暂时可压低）。申请时按类型给它们各记一笔，收到对应的
  *   变化就不理会（例如来电后铃声那一路出声，通话不能因此被静音；播报中开始放歌，播报不能因此被掐掉）；申请被拒绝时撤掉。
  *
+ * 老系统（安卓 8.0 以下且 [legacyFocus] 为 true）上，系统申请总是先回「拿到」，别的应用再申请就会立刻把我们顶掉。
+ * 如果刚拿到 [BOUNCE_WINDOW_MILLIS] 内就收到长期失去，而手机还在要媒体焦点：不当作真的被抢——不静音、不放弃、
+ * 不告诉手机停下，直接把媒体改按「短暂」重新申请（[Slot.fallback]，之后这次连接里媒体都按「短暂」申请，别的应用
+ * 收到的是「暂时失去」而不是「长期失去」，不会反手长期抢回）。连着重试 [MAX_BOUNCES] 次还被抢，或者拿到一阵子之后
+ * 才被抢，才按长期失去处理（静音、放弃、告诉手机停下）。
+ *
  * 不是线程安全的：调用方在同一个线程上串行调用。时间是单调时钟毫秒。
  */
-class AudioFocusPolicy(private val systemDucks: Boolean) {
+class AudioFocusPolicy(private val systemDucks: Boolean, private val legacyFocus: Boolean = false) {
 
     /** 申请哪种焦点；[strength] 越大越强（长期 > 短暂 > 短暂并压低别人）。 */
     enum class Gain(val label: String, val strength: Int) {
@@ -151,6 +157,15 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
         var soundStoppedAt: Long? = null
         var requestedAt = 0L
 
+        /** 这次申请（最近一次拿到焦点）的时刻，用来判断「刚拿到就被抢」。 */
+        var grantedAt = 0L
+
+        /** 刚拿到就被抢、已经重新申请的次数。 */
+        var bounced = 0
+
+        /** 这次连接里媒体已经改按「短暂」申请（老系统上刚拿到就被抢后的兜底）。 */
+        var fallback = false
+
         /** 正在申请（或拿着）的焦点类型。 */
         var gain: Gain? = null
     }
@@ -188,7 +203,8 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
         val wanted = gain ?: gainOf(usage)
         val out = ArrayList<Command>(2)
         val held = slot.gain
-        if (!slot.state.active || (slot.state == State.HELD && held != null && wanted.strength > held.strength)) {
+        // 老系统上媒体已改按「短暂」兜底时，手机再要「长期」也不升级回去（升级就会被抢）。
+        if (!slot.state.active || (slot.state == State.HELD && !slot.fallback && held != null && wanted.strength > held.strength)) {
             request(slot, wanted, nowMillis, out)
         }
         update(nowMillis, out)
@@ -258,6 +274,7 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
         if (slot.state != State.HELD) return out
         when (result) {
             Result.GRANTED -> {
+                slot.grantedAt = nowMillis
                 setLevel(slot, Level.NORMAL, out)
                 if (usage == AudioUsage.MEDIA) tellPhoneGained(out)
             }
@@ -291,11 +308,19 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
                 if (media) tellPhoneGained(out)
             }
             Change.LOSS -> {
-                slot.state = State.LOST
-                slot.clearSelf()
-                setLevel(slot, Level.MUTED, out)
-                out += Command.Abandon(usage)
-                if (media) tellPhone(PhoneChange.LOST, out)
+                if (bounceAllowed(slot, nowMillis)) {
+                    // 刚拿到就被抢：不放弃、不静音、不告诉手机，直接改按「短暂」重新申请。
+                    slot.bounced++
+                    slot.fallback = true
+                    request(slot, Gain.TRANSIENT, nowMillis, out)
+                } else {
+                    slot.bounced = 0
+                    slot.state = State.LOST
+                    slot.clearSelf()
+                    setLevel(slot, Level.MUTED, out)
+                    out += Command.Abandon(usage)
+                    if (media) tellPhone(PhoneChange.LOST, out)
+                }
             }
             Change.LOSS_TRANSIENT -> {
                 slot.state = State.LOST_TRANSIENT
@@ -380,6 +405,8 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
             slot.pinned = false
             slot.phoneWants = false
             slot.phoneAbandonedAt = null
+            slot.bounced = 0
+            slot.fallback = false
             setLevel(slot, Level.NORMAL, out)
         }
         applyAll(out)
@@ -396,14 +423,22 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
     private fun slot(usage: AudioUsage): Slot = slots.getValue(usage)
 
     private fun request(slot: Slot, gain: Gain, nowMillis: Long, out: MutableList<Command>) {
-        expectSelfChanges(slot, gain, +1)
+        // 媒体进了「短暂」兜底：实际按短暂申请，系统那边别人才不会收到长期失去。
+        val actual = if (slot.usage == AudioUsage.MEDIA && slot.fallback) Gain.TRANSIENT else gain
+        expectSelfChanges(slot, actual, +1)
         slot.state = State.HELD
-        slot.gain = gain
+        slot.gain = actual
         slot.requestedAt = nowMillis
+        slot.grantedAt = nowMillis
         // 之前（例如手机「全部放弃」时这一路还空着）留下的放弃时间不算这次申请的。
         slot.phoneAbandonedAt = null
-        out += Command.Request(slot.usage, gain)
+        out += Command.Request(slot.usage, actual)
     }
+
+    /** 老系统上刚拿到就被抢、手机还在要媒体：可以当作抖动，重新申请一次。 */
+    private fun bounceAllowed(slot: Slot, nowMillis: Long): Boolean =
+        legacyFocus && slot.usage == AudioUsage.MEDIA && slot.phoneWants &&
+            slot.bounced < MAX_BOUNCES && nowMillis - slot.grantedAt <= BOUNCE_WINDOW_MILLIS
 
     /** 到点就放掉；语音助手过期就当空闲。 */
     private fun update(nowMillis: Long, out: MutableList<Command>) {
@@ -420,6 +455,7 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
             slot.state = State.IDLE
             slot.gain = null
             slot.phoneAbandonedAt = null
+            slot.bounced = 0
             slot.clearSelf()
             setLevel(slot, Level.NORMAL, out)
             // 手机自己放弃的，不用再告诉它接着放。
@@ -521,6 +557,15 @@ class AudioFocusPolicy(private val systemDucks: Boolean) {
 
         /** 手机报语音助手在用之后，最长这么久没报空闲就当空闲（免得一条消息丢了媒体一直压着）。 */
         const val ASSISTANT_STATE_MAX_MILLIS = 30_000L
+
+        /**
+         * 老系统上拿到焦点后这么久之内就被别的应用长期抢走，当作「刚拿到就被抢」，不立刻告诉手机停下，
+         * 改按「短暂」重新申请（见类注释）。实测抢焦点的应用在 30～400ms 内反手申请回来。
+         */
+        const val BOUNCE_WINDOW_MILLIS = 1_200L
+
+        /** 刚拿到就被抢最多连着重新申请几次；还被抢就照常处理（静音、放弃、告诉手机停下）。 */
+        const val MAX_BOUNCES = 3
 
         fun gainOf(usage: AudioUsage): Gain = when (usage) {
             AudioUsage.MEDIA -> Gain.GAIN
